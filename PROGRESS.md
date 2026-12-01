@@ -1299,6 +1299,29 @@ User ask: "make the whole admin side admin front end mobile optimized and every 
 
 ---
 
+### #25 Free tier removed from landing page (2026-12-01) — local, browser-verified, NOT pushed
+User ask: "remove free tier from the landing page." Scope = landing only; `/pricing`, `/register`,
+DB config and the Free plan itself were left untouched.
+- **`page.tsx` #pricing:** deleted the Scout Hunt (₹0 / 50 credits) card and narrowed the grid to
+  a single centered `max-w-[440px]` Alpha Hunt card; badge "Most Popular" → "Everything Included";
+  H2 → "Ready to hunt at scale. / One plan. Every signal you need."; trust note → "1,000 credits a
+  month · Unused credits roll over for 15 days".
+- **CTAs:** hero + final CTA "Start Hunting Free" → "Start Hunting"; both "50 free credits · No
+  credit card required" reassurance lines → "₹999/month · 1,000 credits".
+- **`HeroSection.tsx`:** same CTA/reassurance changes. **`FeaturesSection.tsx`:** comment no longer
+  says "Free plan (50)" (demo balance mechanic unchanged — still 50 so the top-up loop works).
+- Left alone on purpose: referral "Turn Client Wins Into Free Credits" (a reward, not a tier),
+  the live Free plan on `/pricing`, and its FAQ/legal copy.
+- **Verified:** lint clean on all 3 files, no encoding issues, **browser-verified on the real public
+  landing** at 1440px + 375px: zero free-tier strings anywhere, one centered ₹999 card, 3
+  "Start Hunting" CTAs, 2 ₹999/month reassurances, `scrollWidth == clientWidth` both sizes.
+  Screenshots at `%TEMP%\opencode\landing-pricing-{desktop,mobile}.png`.
+- **Not pushed** (main checkout is behind origin with other sessions' WIP — needs the isolated
+  worktree flow). Admin drawer visual check attempted but the available login is not an admin
+  (redirected to `/admin-register`).
+
+---
+
 ## 3. Blocked — waiting on user input
 
 1. **Video asset for capabilities card 4** (#4).

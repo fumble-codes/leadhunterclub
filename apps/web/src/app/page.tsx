@@ -494,10 +494,10 @@ export default function LandingPage() {
             transition={{ duration: 0.8, delay: 0.1, ease }}
             className="font-display text-3xl sm:text-4xl md:text-[42px] font-semibold tracking-tight mb-4 leading-[1.15]"
           >
-            Start hunting for free.
+            Ready to hunt at scale.
             <br />
             <span className="text-text-secondary/70 font-light">
-              Pay when you want to hunt harder.
+              One plan. Every signal you need.
             </span>
           </motion.h2>
 
@@ -514,24 +514,8 @@ export default function LandingPage() {
         </div>
 
         {/* Cards */}
-        <div className="grid md:grid-cols-2 gap-6 max-w-[760px] mx-auto relative z-10">
+        <div className="max-w-[440px] mx-auto relative z-10">
           {[
-            {
-              name: 'Scout Hunt',
-              tokens: '50',
-              price: '₹0',
-              priceNote: '/ month',
-              desc: 'Hunt for your next opportunity, on us.',
-              accent: 'purple',
-              featured: false,
-              cta: 'Start Hunting Free',
-              features: [
-                '50 credits every month',
-                'Basic lead intelligence',
-                '~3–5 lead reveals',
-                'No credit card required',
-              ],
-            },
             {
               name: 'Alpha Hunt',
               tokens: '1,000',
@@ -570,7 +554,7 @@ export default function LandingPage() {
                 {/* Popular badge */}
                 {p.featured && (
                   <span className="absolute top-6 right-6 text-[10px] font-bold tracking-ultra uppercase text-accent-purple">
-                    Most Popular
+                    Everything Included
                   </span>
                 )}
 
@@ -655,7 +639,7 @@ export default function LandingPage() {
           className="text-center mt-16 relative z-10"
         >
           <p className="text-xs text-text-secondary/40 font-mono uppercase tracking-super">
-            Start free — no credit card required · Unused credits roll over for 15 days
+            1,000 credits a month · Unused credits roll over for 15 days
           </p>
         </motion.div>
       </section>
@@ -749,14 +733,14 @@ If you run out, buy top-ups starting at ₹199. Unused credits roll over for 15 
                 data-guide-anchor="cta-final"
                 className="inline-flex items-center gap-2.5 px-7 py-3 rounded-xl bg-accent-orange text-text-on-accent font-semibold text-xs sm:text-sm shadow-[0_4px_20px_rgba(var(--rgb-accent-orange),0.3)] hover:brightness-110 transition-all duration-300 group"
               >
-                Start Hunting Free
+                Start Hunting
                 <ArrowRightIcon className="w-4 h-4 text-current transition-transform duration-300 group-hover:translate-x-1" />
               </Link>
             </motion.div>
           </div>
 
           <p className="mt-5 text-[11px] sm:text-xs font-mono text-text-secondary/60 tracking-wide">
-            50 free credits · No credit card required
+            ₹999/month · 1,000 credits
           </p>
 
           {/* Supporting Text from docs/PRODUCT.md */}

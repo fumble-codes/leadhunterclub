@@ -2354,7 +2354,7 @@ export default function HeroSection() {
                 <ArrowRightIcon className="w-4 h-4 text-black stroke-[2.5]" />
               </div>
               <span className="text-xs sm:text-sm font-semibold text-white tracking-wide">
-                Start Hunting Free
+                Start Hunting
               </span>
             </Link>
 
@@ -2373,7 +2373,7 @@ export default function HeroSection() {
             {...reveal(0.85, 10, 0.7)}
             className="mt-5 text-[11px] sm:text-xs font-mono text-white/50 tracking-wide"
           >
-            50 free credits · No credit card required
+            ₹999/month · 1,000 credits
           </motion.p>
         </motion.div>
       </div>
