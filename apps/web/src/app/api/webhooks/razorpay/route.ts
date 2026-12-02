@@ -12,6 +12,7 @@ interface RazorpayEntity {
   subscription_id?: string | null
   order_id?: string | null
   plan_id?: string | null
+  amount?: number | null
   status?: string
   current_period_end?: number | null
   notes?: Record<string, unknown>
@@ -22,6 +23,46 @@ async function isEventProcessed(eventId: string): Promise<boolean> {
     where: { action: 'WEBHOOK_PROCESSED', targetId: eventId },
   })
   return !!existing
+}
+
+async function isPaymentCredited(paymentId?: string | null): Promise<boolean> {
+  if (!paymentId) return false
+  const existing = await db.auditLog.findFirst({
+    where: { action: 'PAYMENT_CREDITED', targetId: paymentId },
+  })
+  return !!existing
+}
+
+async function recordPaymentCredited(params: {
+  userId: string
+  paymentId: string
+  orderId?: string | null
+  plan?: string | null
+  packId?: string | null
+  addedTokens?: number
+  amountPaise?: number | null
+}) {
+  if (!params.paymentId) return
+  await db.auditLog.create({
+    data: {
+      userId: params.userId,
+      adminId: 'razorpay_webhook',
+      action: 'PAYMENT_CREDITED',
+      targetType: 'RAZORPAY_PAYMENT',
+      targetId: params.paymentId,
+      details: {
+        orderId: params.orderId || null,
+        paymentId: params.paymentId,
+        packId: params.packId || null,
+        addedTokens: params.addedTokens || 0,
+        plan: params.plan || null,
+        amount: params.amountPaise ? Math.round(params.amountPaise / 100) : 0,
+        currency: 'INR',
+        status: 'SUCCESS',
+        source: 'webhook',
+      },
+    },
+  }).catch((err) => console.warn('[Razorpay Webhook] Failed to write PAYMENT_CREDITED:', err))
 }
 
 async function markEventProcessed(eventId: string, eventType: string) {
@@ -94,7 +135,11 @@ async function handleSubscriptionPayment(
   }
 }
 
-async function handleOneTimeOrder(orderId: string) {
+async function handleOneTimeOrder(
+  orderId: string,
+  paymentId?: string | null,
+  amountPaise?: number | null,
+) {
   const order = await getRazorpay().orders.fetch(orderId)
   const notes = (order.notes ?? {}) as Record<string, unknown>
   const userId = notes.userId ? String(notes.userId) : null
@@ -103,7 +148,56 @@ async function handleOneTimeOrder(orderId: string) {
     return
   }
 
-  const planId = notes.plan ? String(notes.plan) : null
+  const resolvedAmount = amountPaise ?? (typeof (order as any).amount === 'number' ? (order as any).amount : null)
+  const packId = notes.pack_id ? String(notes.pack_id) : notes.pack ? String(notes.pack) : null
+  let tokensToCredit = notes.tokens ? Number(notes.tokens) : 0
+
+  if (packId && !tokensToCredit) {
+    try {
+      const refillSetting = await db.setting.findUnique({ where: { key: 'refill_packs_config' } })
+      if (refillSetting?.value && Array.isArray(refillSetting.value)) {
+        const matchedPack = (refillSetting.value as any[]).find((p: any) => p.id === packId)
+        if (matchedPack && typeof matchedPack.tokens === 'number') {
+          tokensToCredit = matchedPack.tokens
+        }
+      }
+    } catch {}
+  }
+
+  if (tokensToCredit > 0) {
+    const { creditService } = await import('@/lib/services/credits')
+    await creditService.grantBonus(userId, tokensToCredit, 'razorpay_topup')
+
+    if (paymentId) {
+      await recordPaymentCredited({
+        userId,
+        paymentId,
+        orderId,
+        packId,
+        addedTokens: tokensToCredit,
+        amountPaise: resolvedAmount,
+      })
+    }
+
+    try {
+      const userProfile = await db.user.findUnique({
+        where: { id: userId },
+        select: { name: true, email: true },
+      })
+      if (userProfile?.email) {
+        const { emailService } = await import('@/lib/services/email')
+        emailService
+          .sendCreditTopup({ name: userProfile.name || '', email: userProfile.email }, tokensToCredit)
+          .catch(() => {})
+      }
+    } catch {}
+    return
+  }
+
+  let planId = notes.plan ? String(notes.plan) : null
+  if (!planId && resolvedAmount === 99900) planId = 'FREELANCER'
+  if (!planId && resolvedAmount === 249900) planId = 'AGENCY'
+
   if (planId) {
     await paymentService.activatePlan({
       userId,
@@ -111,6 +205,16 @@ async function handleOneTimeOrder(orderId: string) {
       provider: 'razorpay',
       priceId: planId,
     })
+
+    if (paymentId) {
+      await recordPaymentCredited({
+        userId,
+        paymentId,
+        orderId,
+        plan: planId,
+        amountPaise: resolvedAmount,
+      })
+    }
     return
   }
 
@@ -175,6 +279,10 @@ export async function POST(req: Request) {
 
     switch (eventType) {
       case 'payment.captured': {
+        if (await isPaymentCredited(payment.id)) {
+          console.log(`[Razorpay Webhook] Payment ${payment.id} already credited — skipping duplicate.`)
+          break
+        }
         if (payment.subscription_id) {
           await handleSubscriptionPayment(
             payment.subscription_id,
@@ -183,7 +291,7 @@ export async function POST(req: Request) {
             subscription.current_period_end ?? payment.current_period_end,
           )
         } else if (payment.order_id) {
-          await handleOneTimeOrder(payment.order_id)
+          await handleOneTimeOrder(payment.order_id, payment.id, payment.amount)
         } else {
           console.warn('[Razorpay Webhook] payment.captured without subscription or order')
         }
