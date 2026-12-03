@@ -236,6 +236,7 @@ export default function AdminLeadsPage() {
 
   const fetchLeads = useCallback(
     async (page = currentPage, status = activeTab, search = searchQuery, silent = false) => {
+      const savedScrollY = silent && typeof window !== 'undefined' ? window.scrollY : null
       try {
         if (!silent) setIsLoading(true)
         const params = new URLSearchParams({ page: String(page), perPage: String(perPage) })
@@ -251,6 +252,11 @@ export default function AdminLeadsPage() {
         setTotalPages(pages ?? 1)
         setCurrentPage(page)
         if (backendCounts) setCounts(backendCounts)
+        if (savedScrollY !== null && typeof window !== 'undefined') {
+          requestAnimationFrame(() => {
+            window.scrollTo({ top: savedScrollY, behavior: 'instant' as ScrollBehavior })
+          })
+        }
       } catch (error) {
         console.error('Failed to fetch leads', error)
       } finally {
@@ -377,13 +383,13 @@ export default function AdminLeadsPage() {
       const json = await res.json()
       if (!res.ok || !json.success) {
         addToast({ type: 'error', message: json?.message || 'Failed to update lead label' })
-        fetchLeads()
+        fetchLeads(currentPage, activeTab, searchQuery, true)
         return
       }
       setTimeout(() => fetchAiMetrics(), 10000)
     } catch (error) {
       console.error('Failed to update lead label', error)
-      fetchLeads()
+      fetchLeads(currentPage, activeTab, searchQuery, true)
     }
   }
 
@@ -420,7 +426,7 @@ export default function AdminLeadsPage() {
       })
     } catch (err: any) {
       addToast({ type: 'error', message: err.message || 'Failed to update tag' })
-      fetchLeads()
+      fetchLeads(currentPage, activeTab, searchQuery, true)
     }
   }
 
@@ -484,7 +490,7 @@ export default function AdminLeadsPage() {
         return
       }
       addToast({ type: 'success', message: json.message || 'AI re-extraction queued' })
-      fetchLeads()
+      fetchLeads(currentPage, activeTab, searchQuery, true)
     } catch (error) {
       console.error('Failed to re-extract lead', error)
       addToast({ type: 'error', message: 'AI Re-extraction failed. The image might be too complex.' })
@@ -2070,21 +2076,21 @@ export default function AdminLeadsPage() {
           setIsManualContactOpen(false)
           setManualContactLead(null)
         }}
-        onSuccess={fetchLeads}
+        onSuccess={() => fetchLeads(currentPage, activeTab, searchQuery, true)}
         lead={manualContactLead}
       />
       <ManualLeadModal
         isOpen={isManualModalOpen}
         onClose={() => setIsManualModalOpen(false)}
         onSuccess={() => {
-          fetchLeads()
+          fetchLeads(currentPage, activeTab, searchQuery, true)
           setIsManualModalOpen(false)
         }}
       />
       <RefineLeadModal
         isOpen={isRefineModalOpen}
         onClose={() => setIsRefineModalOpen(false)}
-        onSuccess={fetchLeads}
+        onSuccess={() => fetchLeads(currentPage, activeTab, searchQuery, true)}
         lead={refineLead}
       />
 
