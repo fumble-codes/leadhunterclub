@@ -161,6 +161,20 @@ function LeadCard({
     : sanitizePublicText(rawQuote)
   const structuredDetails = getStructuredLeadDetails(lead)
 
+  // Which contact channels this lead actually carries — used to show email/phone/both
+  // preview chips before unlock, and to render both channels after unlock.
+  // Sources, in order: explicit API flags → unmasked email → revealCost (10=email,
+  // 12=phone, 15=both, from lib/config/coins.ts).
+  const costBundle = lead.revealCost
+  const emailFromEmailField = !!lead.email && lead.email !== 'unlocked@leadhunterclub.com'
+  const hasEmail = Boolean(
+    lead.hasEmail ??
+      (emailFromEmailField || costBundle === 10 || costBundle === 15),
+  )
+  const hasPhone = Boolean(
+    lead.hasPhone ?? (costBundle === 12 || costBundle === 15),
+  )
+
   const handleSave = (e: React.MouseEvent) => {
     e.stopPropagation()
     const newState = !isSaved
@@ -362,6 +376,31 @@ function LeadCard({
             )
           })}
         </div>
+
+        {/* Contact preview — what's inside before you unlock (email / phone / both) */}
+        {(hasEmail || hasPhone) && (
+          <div className="flex items-center gap-1.5 mb-2 shrink-0 select-none">
+            <span className="text-[9px] font-medium tracking-tighter uppercase opacity-70 text-text-secondary">
+              Contact
+            </span>
+            {hasEmail && (
+              <span
+                className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border-subtle bg-surface-container-high text-text-secondary text-[10px]"
+              >
+                <EnvelopeIcon className="w-[10px] h-[10px] shrink-0" strokeWidth={1.6} />
+                <span className="whitespace-nowrap">Email</span>
+              </span>
+            )}
+            {hasPhone && (
+              <span
+                className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border-subtle bg-surface-container-high text-text-secondary text-[10px]"
+              >
+                <PhoneIcon className="w-[10px] h-[10px] shrink-0" strokeWidth={1.6} />
+                <span className="whitespace-nowrap">Phone</span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Footer Area: Cute scaled-down lock and reveal button */}
@@ -389,7 +428,7 @@ function LeadCard({
             {lead.isClaimedByOther ? (
               <div className="h-[30px] px-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[10.5px] font-bold flex items-center gap-1.5 select-none shadow-sm shrink-0 whitespace-nowrap">
                 <LockClosedIcon className="w-3 h-3 shrink-0" />
-                <span>Fully Claimed (25/25)</span>
+                <span>Claimed (25/25)</span>
               </div>
             ) : (
               <button
@@ -433,7 +472,7 @@ function LeadCard({
               </div>
               <div className="min-w-0 flex-1">
                 <div className={`text-[11px] font-bold truncate leading-tight ${theme.text}`}>{lead.name}</div>
-                {lead.email ? (
+                {lead.email && (
                   <div
                     className={`text-[9.5px] truncate select-all flex items-center gap-1 mt-0.5 ${theme.textMuted}`}
                     title={lead.email}
@@ -441,7 +480,8 @@ function LeadCard({
                     <EnvelopeIcon className="w-[9.5px] h-[9.5px] shrink-0" />
                     <span className="truncate">{lead.email}</span>
                   </div>
-                ) : lead.phone ? (
+                )}
+                {lead.phone && (
                   <div
                     className={`text-[9.5px] truncate select-all flex items-center gap-1 mt-0.5 ${theme.textMuted}`}
                     title={lead.phone}
@@ -449,7 +489,7 @@ function LeadCard({
                     <PhoneIcon className="w-[9.5px] h-[9.5px] shrink-0" />
                     <span className="truncate">{lead.phone}</span>
                   </div>
-                ) : null}
+                )}
               </div>
             </motion.div>
 

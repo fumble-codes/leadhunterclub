@@ -157,6 +157,20 @@ function PipelineLeadCard({
   const quoteContent = sanitizePublicText(rawQuote)
   const structuredDetails = getStructuredLeadDetails(lead)
 
+  // Which contact channels this lead actually carries — shown as preview chips before
+  // unlock so buyers know if they're getting email, phone, or both.
+  // Sources, in order: explicit API flags → unmasked email → revealCost (10=email,
+  // 12=phone, 15=both, from lib/config/coins.ts).
+  const costBundle = lead.revealCost
+  const emailFromEmailField = !!lead.email && lead.email !== 'unlocked@leadhunterclub.com'
+  const hasEmail = Boolean(
+    lead.hasEmail ??
+      (emailFromEmailField || costBundle === 10 || costBundle === 15),
+  )
+  const hasPhone = Boolean(
+    lead.hasPhone ?? (costBundle === 12 || costBundle === 15),
+  )
+
   const handleSave = (e: React.MouseEvent) => {
     e.stopPropagation()
     const newState = !isSaved
@@ -358,6 +372,27 @@ function PipelineLeadCard({
             )
           })}
         </div>
+
+        {/* Contact preview — what's inside before unlock (email / phone / both) */}
+        {(hasEmail || hasPhone) && (
+          <div className="flex items-center gap-1.5 mb-2 shrink-0 select-none">
+            <span className="text-[9px] font-medium tracking-tighter uppercase opacity-70 text-text-secondary">
+              Contact
+            </span>
+            {hasEmail && (
+              <span className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border-subtle bg-surface-container-high text-text-secondary text-[10px]">
+                <EnvelopeIcon className="w-[10px] h-[10px] shrink-0" strokeWidth={1.6} />
+                <span className="whitespace-nowrap">Email</span>
+              </span>
+            )}
+            {hasPhone && (
+              <span className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border-subtle bg-surface-container-high text-text-secondary text-[10px]">
+                <PhoneIcon className="w-[10px] h-[10px] shrink-0" strokeWidth={1.6} />
+                <span className="whitespace-nowrap">Phone</span>
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Hover overlay: quick contact peek (revealed leads only — locked ones stay locked)
@@ -398,6 +433,22 @@ function PipelineLeadCard({
             <span className={`text-[10px] font-medium ${theme.textMuted}`}>
               Unlock &amp; Save to reveal contact
             </span>
+            {(hasEmail || hasPhone) && (
+              <div className="flex items-center gap-1.5 mt-1">
+                {hasEmail && (
+                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border-subtle bg-surface-container-high text-text-secondary text-[10px]">
+                    <EnvelopeIcon className="w-[10px] h-[10px] shrink-0" strokeWidth={1.6} />
+                    Email
+                  </span>
+                )}
+                {hasPhone && (
+                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-border-subtle bg-surface-container-high text-text-secondary text-[10px]">
+                    <PhoneIcon className="w-[10px] h-[10px] shrink-0" strokeWidth={1.6} />
+                    Phone
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -473,7 +524,7 @@ function PipelineLeadCard({
               </div>
               <div className="min-w-0 flex-1">
                 <div className={`text-[11px] font-bold truncate leading-tight ${theme.text}`}>{lead.name}</div>
-                {lead.email ? (
+                {lead.email && (
                   <div
                     className={`text-[9.5px] truncate select-all flex items-center gap-1 mt-0.5 ${theme.textMuted}`}
                     title={lead.email}
@@ -481,7 +532,8 @@ function PipelineLeadCard({
                     <EnvelopeIcon className="w-[9.5px] h-[9.5px] shrink-0" />
                     <span className="truncate">{lead.email}</span>
                   </div>
-                ) : lead.phone ? (
+                )}
+                {lead.phone && (
                   <div
                     className={`text-[9.5px] truncate select-all flex items-center gap-1 mt-0.5 ${theme.textMuted}`}
                     title={lead.phone}
@@ -489,7 +541,7 @@ function PipelineLeadCard({
                     <PhoneIcon className="w-[9.5px] h-[9.5px] shrink-0" />
                     <span className="truncate">{lead.phone}</span>
                   </div>
-                ) : null}
+                )}
               </div>
             </motion.div>
 

@@ -30,6 +30,7 @@ export interface AppLead {
   isRevealed?: boolean
   isClaimable?: boolean
   hasPhone?: boolean
+  hasEmail?: boolean
   revealCost?: number | null
   phone?: string | null
   accent?: 'mint' | 'purple' | 'cyan' | 'orange' | 'pink' | string

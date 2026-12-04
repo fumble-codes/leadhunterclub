@@ -160,7 +160,8 @@ function externalPostToAppLead(
     isRevealed,
     isClaimable: effectiveClaimedByOther ? false : isLeadClaimable(post),
     isClaimedByOther: effectiveClaimedByOther,
-    hasPhone: !effectiveClaimedByOther && !!phone,
+    hasPhone: !!phone,
+    hasEmail: !!email,
     creditCost: (post as any).credit_cost ?? null,
     revealCost: effectiveClaimedByOther ? null : getLeadRevealCost(post),
     phone: isRevealed ? phone : null,
@@ -209,6 +210,7 @@ function dbLeadToAppLead(
     isRevealed,
     isClaimable: true,
     hasPhone: !!phone,
+    hasEmail: !!email,
     revealCost: isRevealed
       ? null
       : getRevealCost({
