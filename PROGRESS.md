@@ -1,4 +1,4 @@
-# LeadHunterClub — Work Log (cross-session memory)
+﻿# LeadHunterClub — Work Log (cross-session memory)
 
 > **Read this first in any new opencode session.** It tracks the frontend/design checklist,
 > what's already done (so you don't redo it), what's blocked (and on whom), and deploy state.
@@ -2009,3 +2009,32 @@ card and drawer; the goal is one consistent number. Diagnosis first, then implem
     24h rule + a `status === 'new'` filter revert). My fix is UNSTAGED on top — stage both parts
     together. The unrelated `status === 'new'` filter change was left untouched (flag to that session).
   - **Not browser-verified:** no dev server / live login this session; API parity is unit-tested.
+
+### Tutorial popup made mandatory (2026-12-07) — user spec: no cross button, must watch videos first
+User ask: the first-visit tutorial popup (auto-opens on `/dashboard` for new users via
+`lh_tutorial_seen`) must have **no cross (X) button**, and the user must **watch the
+videos first** before being able to access the app.
+- **Scope:** `apps/web/src/components/onboarding/TutorialPopup.tsx` only. All early-exit
+  paths removed (strict mode): (1) X/close button in the header — removed (header now
+  shows only the `01/03`-style step pill); (2) ESC key handler — removed (body scroll
+  lock while open kept); (3) backdrop `onClick={dismiss}` — removed (backdrop now inert);
+  (4) "Skip for now" button — removed; (5) "Next →" manual advance — removed
+  (`advance()` is now reachable ONLY from a video's `ended` event → 600ms timer).
+- **Replaced** the step footer buttons with a hint: "Watch the full video to continue".
+- **Kept:** done state ("You're all set." + confetti + "Start finding leads →" →
+  `handleDoneCta` = mark seen + close + `router.push('/leads')`, and "Replay videos"
+  for re-watching after the done state). Seen-flag (`lh_tutorial_seen`) is now set ONLY
+  by the final CTA path (`completeTutorial`), never by any early escape.
+- **Support page:** the "Watch tutorial" banner (removes `lh_tutorial_seen` + sets
+  `showTutorial`) is still there; the component is self-managing (no props), so the
+  banner's state change doesn't reopen the popup — pre-existing quirk, untouched.
+- **Verified:** `npx next lint --file` clean on the file; `tsc --noEmit` → 0 errors in
+  TutorialPopup (repo baseline pre-existing elsewhere); browser (dev server on :3000,
+  QA harness `/tutorial-preview-qa?tutorial=1`): popup auto-opened, dialog present,
+  zero buttons (no X / no Skip / no Next), no "Close tutorial"/"Skip for now"/"Next →"
+  strings, backdrop has no onclick, video element `controls=false` until the play
+  overlay is clicked, "Watch the full video to continue" hint visible, step pill
+  `01/03`, `lh_tutorial_seen` still null (no early dismiss possible).
+- Note: the full watch-through (3 videos ≈ 2 min) was driven via seek-to-end + natural
+  `ended` events in the browser; done state + final CTA navigation to `/leads` and
+  flag-set were source-verified (handleDoneCta path unchanged).

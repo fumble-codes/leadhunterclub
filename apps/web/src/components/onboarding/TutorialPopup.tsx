@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { CheckIcon, PlayIcon, XMarkIcon } from '@heroicons/react/24/solid'
+import { CheckIcon, PlayIcon } from '@heroicons/react/24/solid'
 import { triggerUnlockConfetti } from '@/lib/confetti'
 
 /**
@@ -19,6 +19,11 @@ import { triggerUnlockConfetti } from '@/lib/confetti'
  * mono step pill, springy staggered step transitions.
  *
  * Seen-flag: localStorage `lh_tutorial_seen` (dev force-open via `?tutorial=1`).
+ *
+ * Mandatory flow (user spec): there is NO way to dismiss early — no X, ESC,
+ * backdrop click, "Skip for now" or manual Next. Each video must play through
+ * to its `ended` event (auto-advance 600ms later); the seen-flag is only set
+ * by the final "Start finding leads" CTA after all 3 videos have been watched.
  */
 
 const TUTORIAL_SEEN_KEY = 'lh_tutorial_seen'
@@ -146,8 +151,12 @@ export function TutorialPopup() {
     setStarted(false)
   }, [])
 
-  /** Close + mark as seen (× / ESC / backdrop / Skip / completion CTA). */
-  const dismiss = useCallback(() => {
+  /**
+   * The only exit: mark as seen, close and reset. Reachable solely from the
+   * done CTA — i.e. after every video has played to its end. No other caller
+   * may close the popup (that's what makes the tutorial mandatory).
+   */
+  const completeTutorial = useCallback(() => {
     markTutorialSeen()
     setOpen(false)
     resetToStart()
@@ -155,9 +164,9 @@ export function TutorialPopup() {
 
   /** Done CTA: flag as seen first, then take the user to the Lead Feed. */
   const handleDoneCta = useCallback(() => {
-    dismiss()
+    completeTutorial()
     router.push('/leads')
-  }, [dismiss, router])
+  }, [completeTutorial, router])
 
   // Auto-open ~800ms after mount (flag check is SSR-safe: runs only in this effect).
   useEffect(() => {
@@ -166,19 +175,15 @@ export function TutorialPopup() {
     return () => clearTimeout(t)
   }, [])
 
-  // ESC handler + body scroll lock while open.
+  // Body scroll lock while open. Deliberately no ESC handler: the tutorial is
+  // mandatory, so the keyboard must not offer an early exit either.
   useEffect(() => {
     if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dismiss()
-    }
-    document.addEventListener('keydown', onKeyDown)
     document.body.style.overflow = 'hidden'
     return () => {
-      document.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = ''
     }
-  }, [open, dismiss])
+  }, [open])
 
   // Clear any pending "video ended" timer on unmount.
   useEffect(() => {
@@ -204,7 +209,10 @@ export function TutorialPopup() {
     if (p) p.catch(() => undefined) // user gesture allows playback; ignore race
   }
 
-  /** Next → fills the current segment to full, then advances (last video → done). */
+  /**
+   * Fired only by a video's `ended` event (no manual Next): fill the current
+   * segment to full, then move on (last video → done state).
+   */
   const advance = () => {
     if (step >= STEPS.length) return
     // Stop tracking playback first: pause() queues a timeupdate that would
@@ -297,14 +305,14 @@ export function TutorialPopup() {
           aria-modal="true"
           aria-label="Getting started tutorial"
         >
-          {/* Backdrop — heavier, saturating vibrancy blur (Apple-style) */}
+          {/* Backdrop — saturating vibrancy blur (Apple-style). Deliberately
+              inert: no click-to-dismiss, the tutorial must be watched. */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: reduced ? 0 : 0.2 }}
             className="absolute inset-0 bg-black/75 backdrop-blur-xl backdrop-saturate-150"
-            onClick={dismiss}
           />
 
           {/* Ambient light wash — amber bleeding from the top, a faint mint
@@ -339,26 +347,16 @@ export function TutorialPopup() {
                 // gap would push scrollHeight past the 662px max-h cap.
                 className="relative space-y-3.5"
               >
-                {/* Header: step counter pill + close (pill hidden on the done state) */}
-                <motion.div variants={stepChild(0)} className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    {current && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.05] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-text-secondary tabular-nums">
-                        <span className="text-primary">{String(step + 1).padStart(2, '0')}</span>
-                        <span className="text-white/30">/</span>
-                        {String(STEPS.length).padStart(2, '0')}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={dismiss}
-                    title="Close tutorial"
-                    aria-label="Close tutorial"
-                    className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.05] p-1.5 text-zinc-400 transition-colors hover:border-white/20 hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                  >
-                    <XMarkIcon className="w-5 h-5" />
-                  </button>
+                {/* Header: step counter pill only — no close button, by design.
+                    The tutorial is mandatory and cannot be dismissed early. */}
+                <motion.div variants={stepChild(0)} className="flex items-start">
+                  {current && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.05] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-text-secondary tabular-nums">
+                      <span className="text-primary">{String(step + 1).padStart(2, '0')}</span>
+                      <span className="text-white/30">/</span>
+                      {String(STEPS.length).padStart(2, '0')}
+                    </span>
+                  )}
                 </motion.div>
 
                 {/* Hero: gradient-hairline video frame with an amber outer glow
@@ -480,21 +478,15 @@ export function TutorialPopup() {
                 <div className="space-y-2.5">
                   {/* Footer */}
                   {current ? (
-                    <motion.div variants={stepChild(0.15)} className="flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={dismiss}
-                        className="rounded-full px-4 py-2 -mx-1 text-sm text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-                      >
-                        Skip for now
-                      </button>
-                      <button
-                        type="button"
-                        onClick={advance}
-                        className="shrink-0 rounded-full bg-gradient-to-b from-badge-amber to-primary px-6 py-2.5 text-sm font-bold text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_18px_rgba(var(--rgb-primary),0.3)] transition-all duration-200 hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(var(--rgb-primary),0.4)] active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                      >
-                        {step === STEPS.length - 1 ? 'Start finding leads →' : 'Next →'}
-                      </button>
+                    /* No Skip / Next: each video auto-advances only when its
+                       `ended` event fires, so the whole tutorial is watched. */
+                    <motion.div
+                      variants={stepChild(0.15)}
+                      className="flex items-center justify-center"
+                    >
+                      <span className="text-xs text-text-secondary">
+                        Watch the full video to continue
+                      </span>
                     </motion.div>
                   ) : (
                     <motion.div variants={stepChild(0.15)} className="space-y-1.5">
