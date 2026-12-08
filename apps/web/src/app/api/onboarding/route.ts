@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
       data: {
         ...parsed.data,
         phone: normalizedPhone,
-        status: isAdmin ? existingUser.status : 'PENDING',
+        status: isAdmin || existingUser.status === 'ACTIVE' ? existingUser.status : 'PENDING',
       },
     })
 
