@@ -59,13 +59,18 @@ export default function ManualContactModal({
     const trimmedEmail = email.trim()
     const trimmedPhone = phone.trim()
     const trimmedProfileUrl = profileUrl.trim()
-    if (!trimmedEmail && !trimmedPhone && !trimmedProfileUrl) {
+    const hadExistingContact = Boolean(
+      lead.email ||
+        lead.contact_info?.emails?.length ||
+        lead.contact_info?.phone_numbers?.length,
+    )
+    if (!trimmedEmail && !trimmedPhone && !trimmedProfileUrl && !hadExistingContact) {
       setError('Enter at least an email, phone number, or profile link.')
       return
     }
 
     const parsedCost =
-      creditCost.trim() === '' ? undefined : parseInt(creditCost.trim(), 10)
+      creditCost.trim() === '' ? null : parseInt(creditCost.trim(), 10)
 
     try {
       setIsSaving(true)
@@ -81,11 +86,11 @@ export default function ManualContactModal({
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          email: trimmedEmail || undefined,
-          phone: trimmedPhone || undefined,
+          email: trimmedEmail,
+          phone: trimmedPhone,
           profile_url: trimmedProfileUrl || undefined,
           note: note.trim() || undefined,
-          credit_cost: isNaN(parsedCost as number) ? undefined : parsedCost,
+          credit_cost: parsedCost !== null && isNaN(parsedCost) ? null : parsedCost,
         }),
       })
 
@@ -149,10 +154,21 @@ export default function ManualContactModal({
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="text-[10px] font-bold uppercase tracking-widest text-text-secondary mb-1.5 flex items-center gap-1.5">
-                <EnvelopeIcon className="w-3.5 h-3.5 text-accent-mint" />
-                <span>Email</span>
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-widest text-text-secondary flex items-center gap-1.5">
+                  <EnvelopeIcon className="w-3.5 h-3.5 text-accent-mint" />
+                  <span>Email</span>
+                </label>
+                {email.trim() !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => setEmail('')}
+                    className="text-[10px] font-bold uppercase tracking-wider text-red-400 hover:text-red-300 transition-colors"
+                  >
+                    Remove Email
+                  </button>
+                )}
+              </div>
               <input
                 type="email"
                 placeholder="name@company.com"
@@ -163,10 +179,21 @@ export default function ManualContactModal({
             </div>
 
             <div>
-              <label className="text-[10px] font-bold uppercase tracking-widest text-text-secondary mb-1.5 flex items-center gap-1.5">
-                <PhoneIcon className="w-3.5 h-3.5 text-accent-mint" />
-                <span>Phone</span>
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-widest text-text-secondary flex items-center gap-1.5">
+                  <PhoneIcon className="w-3.5 h-3.5 text-accent-mint" />
+                  <span>Phone</span>
+                </label>
+                {phone.trim() !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => setPhone('')}
+                    className="text-[10px] font-bold uppercase tracking-wider text-red-400 hover:text-red-300 transition-colors"
+                  >
+                    Remove Phone
+                  </button>
+                )}
+              </div>
               <input
                 type="tel"
                 placeholder="+1 555 123 4567"

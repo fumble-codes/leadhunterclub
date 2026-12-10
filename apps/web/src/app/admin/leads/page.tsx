@@ -578,6 +578,39 @@ export default function AdminLeadsPage() {
     }
   }
 
+  const handleRemoveContactField = async (
+    leadId: string,
+    payload: { remove_phone?: string; remove_email?: string; credit_cost?: null },
+  ) => {
+    const label = payload.remove_phone
+      ? `phone number "${payload.remove_phone}"`
+      : `email "${payload.remove_email}"`
+    if (!window.confirm(`Remove ${label} from this lead?`)) return
+    try {
+      setReviewActionIds(prev => [...prev, leadId])
+      const token = await getFirebaseToken()
+      const res = await fetch(`/api/admin/leads/${leadId}/contact`, {
+        method: 'PUT',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        addToast({ type: 'error', message: json?.message || 'Failed to remove contact detail.' })
+        return
+      }
+      addToast({ type: 'success', message: 'Removed contact detail.' })
+      fetchLeads(currentPage, activeTab, searchQuery, true)
+    } catch {
+      addToast({ type: 'error', message: 'Failed to remove contact detail.' })
+    } finally {
+      setReviewActionIds(prev => prev.filter(id => id !== leadId))
+    }
+  }
+
   const handleRejectReview = async (leadId: string) => {
     try {
       setReviewActionIds(prev => [...prev, leadId])
@@ -1674,14 +1707,25 @@ export default function AdminLeadsPage() {
                                 entry.is_primary && getLeadEmailEntries(lead).length > 1 ? 'border-accent-mint/40' : 'border-white/[0.08]'
                               }`}
                             >
-                              <div className="flex items-center gap-2 mb-2 flex-wrap">
-                                <p className="text-lg font-bold text-white tracking-tight break-all">{entry.email}</p>
-                                {renderEmailBadge(entry.email_status, entry.email_source)}
-                                {entry.is_primary && getLeadEmailEntries(lead).length > 1 && (
-                                  <span className="text-[8px] px-1.5 py-0.5 bg-accent-mint/10 text-accent-mint border border-accent-mint/30 uppercase font-black rounded">
-                                    Primary
-                                  </span>
-                                )}
+                              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                  <p className="text-lg font-bold text-white tracking-tight break-all">{entry.email}</p>
+                                  {renderEmailBadge(entry.email_status, entry.email_source)}
+                                  {entry.is_primary && getLeadEmailEntries(lead).length > 1 && (
+                                    <span className="text-[8px] px-1.5 py-0.5 bg-accent-mint/10 text-accent-mint border border-accent-mint/30 uppercase font-black rounded">
+                                      Primary
+                                    </span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={reviewActionIds.includes(lead.id)}
+                                  onClick={() => handleRemoveContactField(lead.id, { remove_email: entry.email })}
+                                  className="text-[9px] font-black uppercase tracking-wider px-2 py-1 rounded bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-all disabled:opacity-40"
+                                  title="Remove this email from lead"
+                                >
+                                  Remove
+                                </button>
                               </div>
                               {formatFoundBy(entry.found_by) && (
                                 <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest">
@@ -1704,13 +1748,24 @@ export default function AdminLeadsPage() {
                         </div>
 
                         {lead.contact_info?.phone_numbers?.map((p, i) => (
-                          <div key={i} className="mt-3">
-                            <p className="text-sm font-bold text-zinc-400 break-all">{p.number}</p>
-                            {getEmailSourceLabel(p.source) && (
-                              <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest mt-1">
-                                Found via: {getEmailSourceLabel(p.source)}
-                              </p>
-                            )}
+                          <div key={i} className="mt-3 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-zinc-400 break-all">{p.number}</p>
+                              {getEmailSourceLabel(p.source) && (
+                                <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest mt-1">
+                                  Found via: {getEmailSourceLabel(p.source)}
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={reviewActionIds.includes(lead.id)}
+                              onClick={() => handleRemoveContactField(lead.id, { remove_phone: p.number })}
+                              className="shrink-0 text-[9px] font-black uppercase tracking-wider px-2 py-1 rounded bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-all disabled:opacity-40"
+                              title="Remove this phone number from lead"
+                            >
+                              Remove
+                            </button>
                           </div>
                         ))}
                       </div>

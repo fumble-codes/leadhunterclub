@@ -15,8 +15,14 @@ export async function PUT(
     const { id } = await params
     const body = await request.json()
 
-    const email = body.email?.trim().toLowerCase() || ''
-    const phone = body.phone?.trim() || ''
+    const hasEmailField = 'email' in body
+    const hasPhoneField = 'phone' in body
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : ''
+    const clearEmail = body.clear_email === true || (hasEmailField && !email)
+    const clearPhone = body.clear_phone === true || (hasPhoneField && !phone)
+    const removeEmail = typeof body.remove_email === 'string' ? body.remove_email.trim().toLowerCase() : ''
+    const removePhone = typeof body.remove_phone === 'string' ? body.remove_phone.trim() : ''
     let profileUrl = (body.profile_url || body.profileUrl || body.authorUrl)?.trim() || ''
     const note = body.note?.trim()
 
@@ -24,7 +30,9 @@ export async function PUT(
       profileUrl = `https://${profileUrl}`
     }
 
-    if (!email && !phone && !profileUrl) {
+    const isMutationAction = clearEmail || clearPhone || Boolean(removeEmail) || Boolean(removePhone)
+
+    if (!email && !phone && !profileUrl && !isMutationAction) {
       return NextResponse.json(
         { success: false, message: 'Provide at least an email, phone number, or profile link.' },
         { status: 400 },
@@ -64,8 +72,44 @@ export async function PUT(
 
     const findNote = note || 'Manually entered by admin (no API lookup).'
     const updatedContactInfo: Record<string, any> = { ...currentContactInfo }
+    const updateData: any = {
+      enriched_at: new Date(),
+    }
 
-    if (email) {
+    if (removeEmail) {
+      const remainingEmails = Array.isArray(updatedContactInfo.emails)
+        ? updatedContactInfo.emails.filter(
+            (e: any) => String(e?.email || '').trim().toLowerCase() !== removeEmail,
+          )
+        : []
+      updatedContactInfo.emails = remainingEmails
+      if (remainingEmails.length > 0) {
+        remainingEmails[0] = { ...remainingEmails[0], is_primary: true }
+        updateData.email = remainingEmails[0].email
+        updatedContactInfo.email_conflict = remainingEmails.length > 1
+      } else {
+        updateData.email = null
+        delete updatedContactInfo.email
+        delete updatedContactInfo.email_status
+        delete updatedContactInfo.email_source
+        delete updatedContactInfo.email_conflict
+        delete updatedContactInfo.find_note
+        delete updatedContactInfo.verification_note
+        updatedContactInfo.found_by = []
+        updatedContactInfo.verified_by = []
+      }
+    } else if (clearEmail) {
+      updateData.email = null
+      updatedContactInfo.emails = []
+      delete updatedContactInfo.email
+      delete updatedContactInfo.email_status
+      delete updatedContactInfo.email_source
+      delete updatedContactInfo.email_conflict
+      delete updatedContactInfo.find_note
+      delete updatedContactInfo.verification_note
+      updatedContactInfo.found_by = []
+      updatedContactInfo.verified_by = []
+    } else if (email) {
       const entry = {
         email,
         found_by: [],
@@ -84,9 +128,30 @@ export async function PUT(
       updatedContactInfo.find_note = findNote
       updatedContactInfo.verification_note = entry.verification_note
       updatedContactInfo.email_conflict = false
+      updateData.email = email
     }
 
-    if (phone) {
+    if (removePhone) {
+      const normRemove = removePhone.replace(/\D/g, '')
+      const remainingPhones = Array.isArray(updatedContactInfo.phone_numbers)
+        ? updatedContactInfo.phone_numbers.filter((p: any) => {
+            const pRaw = String(p?.number || '').trim()
+            const pNorm = pRaw.replace(/\D/g, '')
+            return pRaw !== removePhone && (!normRemove || pNorm !== normRemove)
+          })
+        : []
+      updatedContactInfo.phone_numbers = remainingPhones
+      if (remainingPhones.length === 0) {
+        delete updatedContactInfo.phone
+        delete updatedContactInfo.phone_source
+      } else {
+        updatedContactInfo.phone = remainingPhones[0].number
+      }
+    } else if (clearPhone) {
+      updatedContactInfo.phone_numbers = []
+      delete updatedContactInfo.phone
+      delete updatedContactInfo.phone_source
+    } else if (phone) {
       const existingPhones = Array.isArray(updatedContactInfo.phone_numbers)
         ? [...updatedContactInfo.phone_numbers]
         : []
@@ -106,16 +171,19 @@ export async function PUT(
       }
     }
 
-    const updateData: any = {
-      contact_info: updatedContactInfo,
-      enrichment_status: 'partial',
-      enrichment_message: findNote,
-      enriched_at: new Date(),
-    }
+    const hasRemainingEmail = Boolean(updateData.email !== undefined ? updateData.email : lead.email) ||
+      (Array.isArray(updatedContactInfo.emails) && updatedContactInfo.emails.length > 0)
+    const hasRemainingPhone =
+      Array.isArray(updatedContactInfo.phone_numbers) && updatedContactInfo.phone_numbers.length > 0
 
-    if (email) {
-      updateData.email = email
-    }
+    updateData.contact_info = updatedContactInfo
+    updateData.enrichment_status =
+      hasRemainingEmail || hasRemainingPhone ? (updatedContactInfo.email_status === 'verified' ? 'found' : 'partial') : 'not_found'
+    updateData.enrichment_message = isMutationAction
+      ? hasRemainingEmail || hasRemainingPhone
+        ? 'Contact details updated by admin.'
+        : 'Contact details removed by admin.'
+      : findNote
 
     if (profileUrl) {
       const currentAuthor =
