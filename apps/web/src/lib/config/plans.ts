@@ -25,6 +25,16 @@ export const PLANS: Record<PlanId, PlanConfig> = {
   AGENCY: { id: 'AGENCY', name: 'Agency', credits: 1000, price: 2499 },
 }
 
+export const FREE_TRIAL_CREDITS = 250
+export const FREE_TRIAL_DAYS = 7
+
+/** Returns the renewal timestamp after the 7-day new-user intro period (resets on day 8). */
+export function getFreeTrialRenewalDate(from: Date = new Date()): Date {
+  const date = new Date(from)
+  date.setDate(date.getDate() + FREE_TRIAL_DAYS)
+  return date
+}
+
 export function getPlanCredits(planId: string): number {
   return PLANS[planId as PlanId]?.credits ?? PLANS.FREE.credits
 }

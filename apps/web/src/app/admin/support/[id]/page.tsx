@@ -11,9 +11,11 @@ import {
   ArrowTopRightOnSquareIcon,
   XMarkIcon,
 } from '@heroicons/react/24/solid'
+import { BanknotesIcon } from '@heroicons/react/24/outline'
 import { Badge, Button, Select, CustomLoader } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { getFirebaseToken } from '@/lib/firebase'
+import { parseDisputeMessage, stripDisputeMeta } from '@/lib/disputes'
 
 interface Message {
   id: string
@@ -57,6 +59,59 @@ export default function AdminSupportThreadPage() {
   const [isInternal, setIsInternal] = useState(false)
   const [sending, setSending] = useState(false)
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
+  const [partialCredits, setPartialCredits] = useState('')
+  const [refundNote, setRefundNote] = useState('')
+  const [refundLoading, setRefundLoading] = useState<string | null>(null)
+
+  const disputeMeta = ticket
+    ? ticket.messages.map((m) => parseDisputeMessage(m.body)).find(Boolean) || null
+    : null
+
+  const handleDisputeDecision = async (decision: 'APPROVE_FULL' | 'APPROVE_PARTIAL' | 'REJECT') => {
+    if (!ticket || !disputeMeta) return
+    if (decision === 'APPROVE_PARTIAL') {
+      const amt = parseInt(partialCredits, 10)
+      if (!Number.isFinite(amt) || amt <= 0) {
+        addToast({ type: 'error', message: 'Enter valid partial credits to refund' })
+        return
+      }
+    }
+    setRefundLoading(decision)
+    try {
+      const token = await getFirebaseToken()
+      const res = await fetch(`/api/admin/support/tickets/${ticketId}/refund`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          decision,
+          refundAmount: decision === 'APPROVE_PARTIAL' ? parseInt(partialCredits, 10) : undefined,
+          adminNote: refundNote.trim() || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (res.ok) {
+        addToast({
+          type: 'success',
+          message:
+            decision === 'REJECT'
+              ? 'Dispute rejected and hunter notified'
+              : `✓ Refunded ${json.refundAmount} credits and resolved ticket`,
+        })
+        setRefundNote('')
+        setPartialCredits('')
+        load()
+      } else {
+        addToast({ type: 'error', message: json.message || 'Refund action failed' })
+      }
+    } catch {
+      addToast({ type: 'error', message: 'Network error' })
+    } finally {
+      setRefundLoading(null)
+    }
+  }
 
   /** Screenshots are stored as a JSON array of data URLs on the first message. */
   const messageScreenshots = (msg: Message): string[] => {
@@ -211,6 +266,90 @@ export default function AdminSupportThreadPage() {
           </div>
 
           {/* Messages */}
+          {disputeMeta && (
+            <div className="rounded-2xl border border-accent-purple/30 bg-accent-purple/[0.06] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-accent-purple/15 text-accent-purple">
+                    <BanknotesIcon className="h-5 w-5" strokeWidth={1.6} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-accent-purple">
+                      Lead Credit Refund Dispute
+                    </p>
+                    <p className="text-sm font-semibold text-white">
+                      {disputeMeta.reasonLabel} · {disputeMeta.creditsSpent} credits paid
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href={`/admin/leads?search=${encodeURIComponent(disputeMeta.leadId)}`}
+                  className="text-xs font-semibold text-accent-mint hover:underline inline-flex items-center gap-1"
+                >
+                  Inspect Lead
+                  <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              {ticket.status !== 'RESOLVED' && ticket.status !== 'CLOSED' && (
+                <div className="space-y-2.5 pt-1 border-t border-white/10">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={refundNote}
+                      onChange={(e) => setRefundNote(e.target.value)}
+                      placeholder="Optional note to hunter (reason / resolution)..."
+                      className="rounded-xl border border-white/10 bg-surface-secondary/70 px-3 py-2 text-xs text-white placeholder:text-text-muted focus:outline-none focus:border-accent-mint/40"
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={disputeMeta.creditsSpent || undefined}
+                        value={partialCredits}
+                        onChange={(e) => setPartialCredits(e.target.value)}
+                        placeholder={`Relevant credits (max ${disputeMeta.creditsSpent || '—'})`}
+                        className="w-full rounded-xl border border-white/10 bg-surface-secondary/70 px-3 py-2 text-xs text-white placeholder:text-text-muted focus:outline-none focus:border-accent-mint/40"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="primary"
+                      color="mint"
+                      size="sm"
+                      onClick={() => handleDisputeDecision('APPROVE_FULL')}
+                      loading={refundLoading === 'APPROVE_FULL'}
+                      disabled={!!refundLoading}
+                    >
+                      Approve Full Refund ({disputeMeta.creditsSpent} cr)
+                    </Button>
+                    <Button
+                      variant="outline"
+                      color="purple"
+                      size="sm"
+                      onClick={() => handleDisputeDecision('APPROVE_PARTIAL')}
+                      loading={refundLoading === 'APPROVE_PARTIAL'}
+                      disabled={!!refundLoading || !partialCredits}
+                    >
+                      Refund Partial Credits
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      color="purple"
+                      size="sm"
+                      onClick={() => handleDisputeDecision('REJECT')}
+                      loading={refundLoading === 'REJECT'}
+                      disabled={!!refundLoading}
+                    >
+                      Reject Dispute
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-col gap-3">
             {ticket.messages.map((msg, i) => {
               const isUser = msg.authorRole === 'user'
@@ -238,7 +377,7 @@ export default function AdminSupportThreadPage() {
                     </span>
                   </div>
                   <p className="text-sm text-text-primary/90 leading-relaxed whitespace-pre-wrap break-words">
-                    {msg.body}
+                    {stripDisputeMeta(msg.body)}
                   </p>
                   {messageScreenshots(msg).length > 0 && (
                     <div className="flex flex-wrap gap-2 mt-3">

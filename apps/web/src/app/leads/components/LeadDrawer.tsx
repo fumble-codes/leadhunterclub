@@ -18,6 +18,11 @@ import { Modal, Button } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { getFirebaseToken } from '@/lib/firebase'
 
+import { ExclamationTriangleIcon } from '@heroicons/react/24/outline'
+import {
+  LEAD_DISPUTE_REASONS,
+  type DisputeReasonCode,
+} from '@/lib/disputes'
 import {
   sanitizePublicText,
   sanitizeHeadline,
@@ -44,6 +49,16 @@ export default function LeadDrawer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [showCreditModal, setShowCreditModal] = useState(false)
   const [copyMenuOpen, setCopyMenuOpen] = useState(false)
+  const [showDisputeModal, setShowDisputeModal] = useState(false)
+  const [disputeReason, setDisputeReason] = useState<DisputeReasonCode>('invalid_contact')
+  const [disputeNote, setDisputeNote] = useState('')
+  const [disputeFiles, setDisputeFiles] = useState<File[]>([])
+  const [isSubmittingDispute, setIsSubmittingDispute] = useState(false)
+  const [existingDispute, setExistingDispute] = useState<{
+    ticketId: string
+    status: string
+    reasonLabel?: string | null
+  } | null>(null)
   const copyMenuRef = useRef<HTMLDivElement | null>(null)
   const { addToast } = useToast()
   const tokenCost = lead.revealCost ?? null
@@ -99,6 +114,70 @@ export default function LeadDrawer({
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [copyMenuOpen])
+
+  useEffect(() => {
+    if (!lead.isRevealed || !lead.id || lead.id.startsWith('mock') || lead.id.startsWith('hero')) {
+      setExistingDispute(null)
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      try {
+        const token = await getFirebaseToken()
+        const res = await fetch(`/api/leads/dispute?leadId=${encodeURIComponent(lead.id)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+        if (!res.ok) return
+        const json = await res.json()
+        if (!cancelled) {
+          setExistingDispute(json.dispute || null)
+        }
+      } catch {
+        // Non-blocking lookup
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [lead.id, lead.isRevealed])
+
+  const submitDispute = async () => {
+    if (isSubmittingDispute) return
+    setIsSubmittingDispute(true)
+    try {
+      const token = await getFirebaseToken()
+      const fd = new FormData()
+      fd.append('leadId', lead.id)
+      fd.append('reason', disputeReason)
+      fd.append('note', disputeNote.trim())
+      for (const file of disputeFiles.slice(0, 2)) {
+        fd.append('screenshots', file)
+      }
+
+      const res = await fetch('/api/leads/dispute', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      })
+      const json = await res.json()
+      if (res.ok && json.dispute) {
+        setExistingDispute(json.dispute)
+        setShowDisputeModal(false)
+        setDisputeNote('')
+        setDisputeFiles([])
+        addToast({
+          type: 'success',
+          message: 'Dispute submitted. Our team will review and refund eligible credits.',
+        })
+      } else {
+        addToast({ type: 'error', message: json.message || 'Could not submit dispute' })
+      }
+    } catch {
+      addToast({ type: 'error', message: 'Network error while submitting dispute' })
+    } finally {
+      setIsSubmittingDispute(false)
+    }
+  }
 
   const displayTitle = !lead.isRevealed
     ? sanitizeHeadline(lead.title || 'OPPORTUNITY')
@@ -349,6 +428,96 @@ export default function LeadDrawer({
           You will get access to the lead&apos;s name, email{lead.hasPhone ? ', phone,' : ','} and
           company details.
         </p>
+      </Modal>
+
+      {/* Lead credit refund dispute modal */}
+      <Modal
+        open={showDisputeModal}
+        onClose={() => !isSubmittingDispute && setShowDisputeModal(false)}
+        title="Report Lead & Request Credit Refund"
+        size="md"
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              color="mint"
+              onClick={() => setShowDisputeModal(false)}
+              disabled={isSubmittingDispute}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              color="mint"
+              onClick={submitDispute}
+              loading={isSubmittingDispute}
+            >
+              Submit Dispute
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <p className="text-text-secondary">
+            Refunds cover verified data or signal errors on our end (prospect non-replies are not eligible).
+          </p>
+
+          <div className="space-y-2">
+            {LEAD_DISPUTE_REASONS.map((item) => {
+              const selected = disputeReason === item.code
+              return (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() => setDisputeReason(item.code)}
+                  className={`w-full text-left rounded-xl border p-3 transition-all ${
+                    selected
+                      ? 'border-accent-mint/50 bg-accent-mint/10'
+                      : 'border-white/10 bg-white/[0.03] hover:border-white/20'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-white">{item.label}</span>
+                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-accent-mint shrink-0">
+                      {item.policyAction}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-text-secondary leading-snug">{item.description}</p>
+                </button>
+              )
+            })}
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+              What did you observe? (optional)
+            </label>
+            <textarea
+              value={disputeNote}
+              onChange={(e) => setDisputeNote(e.target.value)}
+              rows={3}
+              maxLength={2000}
+              placeholder="e.g. Email bounced with 550 user unknown, or duplicate of another lead..."
+              className="w-full rounded-xl border border-white/10 bg-surface-elevated/60 px-3 py-2 text-xs text-white placeholder:text-text-muted focus:border-accent-mint/50 focus:outline-none resize-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-text-secondary mb-1">
+              Screenshots (optional, up to 2 images)
+            </label>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              onChange={(e) => {
+                const picked = Array.from(e.target.files || []).slice(0, 2)
+                setDisputeFiles(picked)
+              }}
+              className="block w-full text-[11px] text-text-secondary file:mr-3 file:rounded-lg file:border file:border-white/10 file:bg-white/[0.06] file:px-2.5 file:py-1.5 file:text-[11px] file:font-semibold file:text-white hover:file:bg-white/10"
+            />
+          </div>
+        </div>
       </Modal>
 
       {/* Obsidian shell: rim light + grain + ambient glow */}
@@ -742,6 +911,30 @@ export default function LeadDrawer({
               <DocumentDuplicateIcon className="h-3.5 w-3.5 shrink-0" />
               <span>Copy lead intel</span>
             </button>
+
+            {lead.isRevealed && !lead.id.startsWith('mock') && !lead.id.startsWith('hero') && (
+              existingDispute ? (
+                <a
+                  href={`/support/${existingDispute.ticketId}`}
+                  title={`View dispute ticket (${existingDispute.status})`}
+                  className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/15 transition-all"
+                >
+                  <ExclamationTriangleIcon className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+                  <span>Dispute {existingDispute.status === 'RESOLVED' ? 'Resolved' : 'Submitted'}</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowDisputeModal(true)}
+                  title="Report a bad lead or request a credit refund"
+                  aria-label="Report bad lead or request refund"
+                  className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 text-[11px] font-semibold text-text-secondary hover:border-amber-500/40 hover:text-amber-300 transition-all active:scale-95"
+                >
+                  <ExclamationTriangleIcon className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+                  <span>Report issue</span>
+                </button>
+              )
+            )}
           </div>
         </div>
         {errorMsg && <div className="mt-2.5 text-xs font-medium text-red-400">{errorMsg}</div>}

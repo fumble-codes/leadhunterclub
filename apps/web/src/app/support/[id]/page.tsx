@@ -16,6 +16,7 @@ import { Badge, Button, CustomLoader } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
 import { getFirebaseToken } from '@/lib/firebase'
 import { useAuth } from '@/hooks/useAuth'
+import { stripDisputeMeta } from '@/lib/disputes'
 
 interface Message {
   id: string
@@ -247,7 +248,7 @@ export default function TicketDetailPage() {
                       </span>
                     </div>
                     <p className="text-sm text-text-primary/90 leading-relaxed whitespace-pre-wrap">
-                      {msg.body}
+                      {stripDisputeMeta(msg.body)}
                     </p>
                   </motion.div>
                 )

@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { db } from '@/lib/db'
 import { creditService } from '@/lib/services/credits'
+import { FREE_TRIAL_CREDITS, getFreeTrialRenewalDate } from '@/lib/config/plans'
 
 export const REFERRER_BONUS_CREDITS = 10
 export const REFERRED_WELCOME_BONUS_CREDITS = 5
@@ -129,9 +130,9 @@ export const referralService = {
         await tx.creditAccount.create({
           data: {
             userId: referredUserId,
-            subscriptionBalance: 50,
+            subscriptionBalance: FREE_TRIAL_CREDITS,
             bonusBalance: 0,
-            renewalDate: new Date(Date.now() + 30 * 86400000),
+            renewalDate: getFreeTrialRenewalDate(),
           },
         })
       }

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { creditService, InsufficientCreditsError } from '@/lib/services/credits'
 import { rolloverExpiryDate } from '@/lib/services/rollover'
-import { getPlanCredits } from '@/lib/config/plans'
+import { FREE_TRIAL_CREDITS, getFreeTrialRenewalDate, getPlanCredits } from '@/lib/config/plans'
 
 vi.mock('@/lib/db', () => ({
   db: {
@@ -476,6 +476,57 @@ describe('creditService.deduct edge cases', () => {
     const result = await deductInTx(tx, 'user-1', 100, 'reveal')
     expect(result.rolloverBalance).toBe(0)
     expect(result.rolloverExpiresAt).toBeNull()
+  })
+
+  it('resets a new FREE user from 250 intro credits to 50 on day 8 without rollover', async () => {
+    const expiredTrialDate = new Date(Date.now() - 1000)
+    const account = makeAccount({
+      subscriptionBalance: 180,
+      bonusBalance: 0,
+      rolloverBalance: 0,
+      renewalDate: expiredTrialDate,
+      user: { plan: 'FREE' },
+    })
+    const auditCreate = vi.fn().mockResolvedValue({})
+    fakeTx = {
+      $executeRaw: vi.fn().mockResolvedValue([{}]),
+      setting: { findUnique: vi.fn().mockResolvedValue(null) },
+      creditAccount: {
+        findUnique: vi.fn().mockResolvedValue(account),
+        update: vi.fn(async ({ data }) => ({
+          subscriptionBalance: data.subscriptionBalance,
+          bonusBalance: account.bonusBalance,
+          rolloverBalance: data.rolloverBalance,
+          rolloverExpiresAt: data.rolloverExpiresAt,
+          renewalDate: data.renewalDate,
+        })),
+      },
+      auditLog: { create: auditCreate },
+    }
+
+    ;(db.user as any) = { findUnique: vi.fn().mockResolvedValue({ plan: 'FREE' }) }
+    ;(db.creditAccount.findUnique as any).mockResolvedValue({
+      subscriptionBalance: 50,
+      bonusBalance: 0,
+      rolloverBalance: 0,
+      rolloverExpiresAt: null,
+      renewalDate: new Date(Date.now() + 30 * 86400000),
+    })
+
+    const result = await creditService.getBalances('user-1')
+    expect(fakeTx.creditAccount.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          subscriptionBalance: 50,
+          rolloverBalance: 0,
+          rolloverExpiresAt: null,
+        }),
+      }),
+    )
+    expect(result.subscriptionBalance).toBe(50)
+    expect(result.rolloverBalance).toBe(0)
+    expect(FREE_TRIAL_CREDITS).toBe(250)
+    expect(getFreeTrialRenewalDate(new Date('2026-01-01T00:00:00Z')).toISOString()).toBe('2026-01-08T00:00:00.000Z')
   })
 
   it('does not go negative when amount exceeds total', async () => {

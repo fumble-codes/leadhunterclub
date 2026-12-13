@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getAuthUser } from '@/lib/auth'
 import { rateLimitByKey } from '@/lib/rate-limit'
-import { getPlanCredits } from '@/lib/config/plans'
+import { FREE_TRIAL_CREDITS, getFreeTrialRenewalDate, getPlanCredits } from '@/lib/config/plans'
 import { referralService } from '@/lib/services/referral'
 import { getAdminAuthInstance } from '@/lib/firebase-admin'
 import { parseProfilePatch, findDuplicateSocialLink, profilePayload } from '@/lib/profile'
@@ -104,9 +104,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (!user) {
-      const limit = getPlanCredits('FREE')
-      const renewalDate = new Date()
-      renewalDate.setDate(renewalDate.getDate() + 30)
+      const renewalDate = getFreeTrialRenewalDate()
 
       user = await db.$transaction(async (tx) => {
         const existing = await tx.user.findUnique({
@@ -134,7 +132,7 @@ export async function GET(request: NextRequest) {
             role: 'user',
             status: 'PENDING',
             creditAccount: {
-              create: { subscriptionBalance: limit, bonusBalance: 0, renewalDate },
+              create: { subscriptionBalance: FREE_TRIAL_CREDITS, bonusBalance: 0, renewalDate },
             },
           },
           include: {
@@ -379,9 +377,9 @@ export async function PATCH(request: NextRequest) {
         ...profileData,
         creditAccount: {
           create: {
-            subscriptionBalance: getPlanCredits('FREE'),
+            subscriptionBalance: FREE_TRIAL_CREDITS,
             bonusBalance: 0,
-            renewalDate: new Date(Date.now() + 30 * 86400000),
+            renewalDate: getFreeTrialRenewalDate(),
           },
         },
       },

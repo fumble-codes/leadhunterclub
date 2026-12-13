@@ -129,9 +129,9 @@ export default function AdminUserDetailPage() {
   const [selectedPlan, setSelectedPlan] = useState('FREELANCER')
   const [activeTab, setActiveTab] = useState('overview')
 
-  const getDefaultRenewalDateStr = () => {
+  const getDefaultRenewalDateStr = (days = 30) => {
     const d = new Date()
-    d.setDate(d.getDate() + 30)
+    d.setDate(d.getDate() + days)
     return d.toISOString().split('T')[0]
   }
 
@@ -619,8 +619,10 @@ export default function AdminUserDetailPage() {
                         key={p.id}
                         type="button"
                         onClick={() => {
+                          const isNewFree = p.id === 'FREE' && user.status === 'PENDING'
                           setSelectedPlan(p.id)
-                          setApprovalCredits(String(p.credits))
+                          setApprovalCredits(String(isNewFree ? 250 : p.credits))
+                          setApprovalRenewalDate(getDefaultRenewalDateStr(isNewFree ? 7 : 30))
                         }}
                         className={`flex-1 min-w-[120px] px-3 py-2.5 sm:py-2 min-h-[40px] sm:min-h-0 rounded-xl text-xs font-medium border transition-all ${
                           selectedPlan === p.id

@@ -5,7 +5,7 @@ import { adminUserActionSchema } from '@/lib/validators/auth'
 import { auditService } from '@/lib/services/audit'
 import { creditService, InsufficientCreditsError, getDynamicPlanCredits } from '@/lib/services/credits'
 import { emailService } from '@/lib/services/email'
-import { getPlan } from '@/lib/config/plans'
+import { FREE_TRIAL_CREDITS, getFreeTrialRenewalDate, getPlan } from '@/lib/config/plans'
 import { getAdminAuthInstance } from '@/lib/firebase-admin'
 import { safeCompareStrings } from '@/lib/security'
 
@@ -179,6 +179,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         },
       })
 
+      const planId = body.plan || 'FREE'
+      const isNewFreeTrial = shouldMarkVerified && planId === 'FREE' && user.status === 'PENDING'
+      const effectiveCredits =
+        body.subscriptionCredits !== undefined
+          ? body.subscriptionCredits
+          : isNewFreeTrial
+            ? FREE_TRIAL_CREDITS
+            : undefined
+      const effectiveRenewalDate = body.renewalDate
+        ? new Date(body.renewalDate)
+        : isNewFreeTrial
+          ? getFreeTrialRenewalDate()
+          : undefined
+
       if (body.action === 'APPROVE' || body.action === 'ACTIVATE') {
         try {
           const adminAuth = getAdminAuthInstance()
@@ -187,11 +201,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           console.warn('[Admin User Action] Failed to sync emailVerified in Firebase Auth:', authErr)
         }
 
-        const planId = body.plan || 'FREE'
-        const customRenewalDate = body.renewalDate ? new Date(body.renewalDate) : undefined
         await creditService.assignPlan(targetUserId, planId, {
-          customRenewalDate,
-          customCredits: body.subscriptionCredits,
+          customRenewalDate: effectiveRenewalDate,
+          customCredits: effectiveCredits,
           adminId: authUser.uid,
         })
       }
@@ -230,8 +242,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
             body.action === 'APPROVE' || body.action === 'ACTIVATE'
               ? body.plan || 'FREE'
               : undefined,
-          renewalDate: body.renewalDate,
-          subscriptionCredits: body.subscriptionCredits,
+          renewalDate: effectiveRenewalDate ? effectiveRenewalDate.toISOString() : body.renewalDate,
+          subscriptionCredits: effectiveCredits ?? body.subscriptionCredits,
         },
       })
 
@@ -239,12 +251,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
       if (body.action === 'APPROVE' || body.action === 'ACTIVATE') {
         const initialCredits =
-          body.subscriptionCredits !== undefined
-            ? body.subscriptionCredits
-            : await getDynamicPlanCredits(body.plan || 'FREE')
+          effectiveCredits !== undefined
+            ? effectiveCredits
+            : await getDynamicPlanCredits(planId)
         emailResult = await emailService.sendApproved(
           { name: user.name, email: user.email },
-          body.plan || 'FREE',
+          planId,
           initialCredits,
         )
       } else if (body.action === 'REJECT') {
