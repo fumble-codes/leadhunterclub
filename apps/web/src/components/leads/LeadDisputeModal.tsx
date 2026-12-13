@@ -107,9 +107,6 @@ export default function LeadDisputeModal({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-white">{item.label}</span>
-                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-accent-mint shrink-0">
-                    {item.policyAction}
-                  </span>
                 </div>
                 <p className="mt-1 text-[11px] text-text-secondary leading-snug">{item.description}</p>
               </button>
