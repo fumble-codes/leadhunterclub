@@ -41,6 +41,7 @@ import {
   currentUid,
 } from '@/lib/offline-leads-client'
 import { clearOfflineCopy, type PendingOpType } from '@/lib/saved-leads-cache'
+import LeadDisputeModal from '@/components/leads/LeadDisputeModal'
 
 // Same drawer popup the lead feed opens — code-split the same way so the
 // saved page bundle stays lean until a lead name is clicked.
@@ -55,6 +56,7 @@ const SAVED_PAGE_SIZE = 10
 export default function SavedLeadsPage() {
   const [activeTab, setActiveTab] = useState('All Leads')
   const [searchTerm, setSearchTerm] = useState('')
+  const [disputeLeadId, setDisputeLeadId] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [savedLeads, setSavedLeads] = useState<AppLead[]>([])
   const [recoveredIds, setRecoveredIds] = useState<Set<string>>(new Set())
@@ -1248,6 +1250,21 @@ export default function SavedLeadsPage() {
                                   Copy lead intel
                                 </button>
 
+                                {lead.isRevealed && !lead.id.startsWith('mock') && !lead.id.startsWith('hero') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionDropdownId(null)
+                                      setDisputeLeadId(lead.id)
+                                    }}
+                                    title="Report a bad lead or request a credit refund"
+                                    className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-amber-300 hover:bg-amber-500/10 transition-colors"
+                                  >
+                                    <ExclamationTriangleIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                    Report issue
+                                  </button>
+                                )}
+
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1505,6 +1522,11 @@ export default function SavedLeadsPage() {
           </motion.div>
         )}
       </AnimatePresence>
+      <LeadDisputeModal
+        open={Boolean(disputeLeadId)}
+        leadId={disputeLeadId}
+        onClose={() => setDisputeLeadId(null)}
+      />
       <CreditExhaustedModal />
     </main>
   )
