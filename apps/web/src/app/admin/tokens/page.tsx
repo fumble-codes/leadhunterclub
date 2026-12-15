@@ -125,7 +125,9 @@ export default function AdminTokensPage() {
     try {
       const res = await fetch('/api/admin/apify-keys', { headers: { Authorization: `Bearer ${token}` } })
       const json = await res.json()
-      setTokens(json.data || [])
+      const list = Array.isArray(json.data) ? [...json.data] : []
+      list.sort((a: any, b: any) => Number(Boolean(b.is_active)) - Number(Boolean(a.is_active)))
+      setTokens(list)
       setSelectedIds([])
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
