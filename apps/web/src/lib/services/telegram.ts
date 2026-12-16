@@ -34,6 +34,24 @@ export async function getTelegramConfig(): Promise<TelegramConfig> {
   }
 }
 
+export async function answerCallbackQuery(
+  callbackQueryId: string,
+  text?: string,
+): Promise<boolean> {
+  const config = await getTelegramConfig()
+  if (!config.enabled || !config.botToken) return false
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${config.botToken}/answerCallbackQuery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ callback_query_id: callbackQueryId, ...(text ? { text } : {}) }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 export async function sendTelegramMessage(
   chatId: string | number,
   text: string,
