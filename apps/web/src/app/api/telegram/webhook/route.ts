@@ -276,7 +276,7 @@ async function handleStartCommand(chatId: number | string, tgUsername: string | 
 
     // Award Telegram connection bounty (+10 credits) once
     try {
-      await referralService.awardTelegramConnectionBounty(targetUser.id)
+      await (referralService as any).awardTelegramConnectionBounty?.(targetUser.id)
     } catch {
       // ignore if already awarded
     }
