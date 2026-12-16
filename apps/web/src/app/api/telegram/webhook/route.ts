@@ -26,12 +26,60 @@ export async function POST(request: NextRequest) {
       await recordDetectedChat(incomingChat)
     }
 
-    // 1. Handle Inline Button Callback Queries (redirects any click to web dashboard)
+    // 1. Handle Inline Button Callback Queries
     if (update.callback_query) {
       const cb = update.callback_query
+      const data = String(cb.data || '')
+      const targetChatId = cb.message?.chat?.id || cb.from?.id
+
+      if (data === 'hunting_checkin:getting_replies') {
+        await answerCallbackQuery(cb.id, 'Awesome!')
+        await sendTelegramMessage(
+          targetChatId,
+          `🎉 <b>Awesome work!</b> Keep momentum going — and remember you can upload a screenshot of any positive reply on <b>/rewards</b> to earn bonus credits!`,
+          {
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '🏆 Claim Bonus Credits ↗', url: `${APP_URL}/rewards` }],
+                [{ text: '🚀 Open Leads Dashboard ↗', url: `${APP_URL}/leads` }],
+              ],
+            },
+          },
+        )
+        return NextResponse.json({ ok: true })
+      }
+
+      if (data === 'hunting_checkin:no_replies') {
+        await answerCallbackQuery(cb.id, 'Let us review your outreach!')
+        const chatIdStr = String(targetChatId)
+        const linkedUser = await db.user.findFirst({
+          where: { telegram_chat_id: chatIdStr },
+          select: { id: true },
+        })
+        if (linkedUser) {
+          await db.auditLog
+            .create({
+              data: {
+                userId: linkedUser.id,
+                adminId: linkedUser.id,
+                action: 'TELEGRAM_OUTREACH_HELP_REQUESTED',
+                targetType: 'USER',
+                targetId: linkedUser.id,
+                details: { chatId: chatIdStr },
+              },
+            })
+            .catch(() => {})
+        }
+        await sendTelegramMessage(
+          targetChatId,
+          `📸 <b>Send Us a Screenshot of Your Outreach</b>\n\nReply right here in this chat with a <b>screenshot</b> of the message/email you sent.\nOur team will review your pitch and send tailored tips to boost your reply rate!`,
+        )
+        return NextResponse.json({ ok: true })
+      }
+
       await answerCallbackQuery(cb.id, 'Opening Lead Hunter Web Dashboard...')
       await sendTelegramMessage(
-        cb.message?.chat?.id || cb.from?.id,
+        targetChatId,
         `🌐 <b>Lead Hunter Web Dashboard:</b>\n\nAll verified client opportunities, buyer intelligence reports, contact unlocks, and credit balance tracking are exclusively managed on your web dashboard.`,
         {
           reply_markup: {
@@ -42,7 +90,46 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true })
     }
 
-    // 2. Handle Text Messages & Slash Commands
+    // 2. Handle Outreach Screenshots sent as Photos
+    if (Array.isArray(update.message?.photo) && update.message.photo.length > 0) {
+      const chatId = update.message.chat.id
+      const chatIdStr = String(chatId)
+      const linkedUser = await db.user.findFirst({
+        where: { telegram_chat_id: chatIdStr },
+        select: { id: true, name: true, email: true },
+      })
+
+      if (linkedUser) {
+        const largest = update.message.photo[update.message.photo.length - 1]
+        const caption = (update.message.caption || '').trim()
+        await db.supportTicket
+          .create({
+            data: {
+              userId: linkedUser.id,
+              subject: `[Outreach Review] Telegram screenshot from ${linkedUser.name || linkedUser.email}`.slice(0, 200),
+              category: 'leads',
+              priority: 'normal',
+              messages: {
+                create: {
+                  authorId: linkedUser.id,
+                  authorRole: 'user',
+                  body: `Hunter sent an outreach screenshot on Telegram for reply-rate review.\nTelegram file_id: ${largest.file_id}${caption ? `\n\nNote: ${caption}` : ''}`,
+                },
+              },
+            },
+          })
+          .catch(() => {})
+      }
+
+      await sendTelegramMessage(
+        chatId,
+        `✅ <b>Screenshot Received!</b>\n\nOur team has logged your outreach screenshot for review and will follow up with feedback shortly.`,
+        { reply_markup: { inline_keyboard: DASHBOARD_KEYBOARD } },
+      )
+      return NextResponse.json({ ok: true })
+    }
+
+    // 3. Handle Text Messages & Slash Commands
     if (update.message?.text) {
       await handleTextMessage(update.message)
       return NextResponse.json({ ok: true })

@@ -9,7 +9,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline'
 
-export type UpgradeNudgeVariant = 'upgrade' | 'renewal' | 'low-credits' | 'out-of-credits'
+export type UpgradeNudgeVariant = 'upgrade' | 'renewal' | 'low-credits' | 'out-of-credits' | 'trial-ended'
 
 interface UpgradeNudgePopupProps {
   open: boolean
@@ -47,6 +47,12 @@ const copy: Record<UpgradeNudgeVariant, { title: string; heading: string; body: 
     heading: 'You’ve used all your credits',
     body: 'Unlocks are paused until you top up or renew. Upgrade for a bigger monthly allowance.',
     cta: 'Get more credits',
+  },
+  'trial-ended': {
+    title: 'Free trial ended',
+    heading: 'Your 7-day 250-credit intro has ended',
+    body: 'Your account is now on the 50 credits/month Free plan. Upgrade to Freelancer Pro for 1,000 monthly credits and 15-day rollover.',
+    cta: 'Upgrade to Pro',
   },
 }
 
