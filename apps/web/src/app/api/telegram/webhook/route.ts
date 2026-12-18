@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { referralService } from '@/lib/services/referral'
-import { sendTelegramMessage, answerCallbackQuery, escapeTgHtml } from '@/lib/services/telegram'
+import { sendTelegramMessage, answerCallbackQuery, escapeTgHtml, getTelegramConfig } from '@/lib/services/telegram'
 
 export const dynamic = 'force-dynamic'
 
@@ -102,6 +102,7 @@ export async function POST(request: NextRequest) {
       if (linkedUser) {
         const largest = update.message.photo[update.message.photo.length - 1]
         const caption = (update.message.caption || '').trim()
+        const photoDataUrl = await fetchTelegramPhotoDataUrl(largest.file_id)
         await db.supportTicket
           .create({
             data: {
@@ -113,7 +114,10 @@ export async function POST(request: NextRequest) {
                 create: {
                   authorId: linkedUser.id,
                   authorRole: 'user',
-                  body: `Hunter sent an outreach screenshot on Telegram for reply-rate review.\nTelegram file_id: ${largest.file_id}${caption ? `\n\nNote: ${caption}` : ''}`,
+                  body: photoDataUrl
+                    ? `Hunter sent an outreach screenshot on Telegram for reply-rate review.${caption ? `\n\nNote: ${caption}` : ''}`
+                    : `Hunter sent an outreach screenshot on Telegram for reply-rate review.\nTelegram file_id: ${largest.file_id}${caption ? `\n\nNote: ${caption}` : ''}`,
+                  imageUrl: photoDataUrl ? JSON.stringify([photoDataUrl]) : null,
                 },
               },
             },
@@ -325,4 +329,28 @@ async function handleStartCommand(chatId: number | string, tgUsername: string | 
       },
     },
   )
+}
+
+async function fetchTelegramPhotoDataUrl(fileId: string): Promise<string | null> {
+  try {
+    const { botToken } = await getTelegramConfig()
+    if (!botToken) return null
+
+    const metaRes = await fetch(
+      `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(fileId)}`,
+    )
+    if (!metaRes.ok) return null
+    const metaJson = (await metaRes.json()) as { ok?: boolean; result?: { file_path?: string } }
+    const filePath = metaJson?.result?.file_path
+    if (!metaJson?.ok || !filePath) return null
+
+    const imgRes = await fetch(`https://api.telegram.org/file/bot${botToken}/${filePath}`)
+    if (!imgRes.ok) return null
+    const buf = await imgRes.arrayBuffer()
+    const ext = filePath.split('.').pop()?.toLowerCase()
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg'
+    return `data:${mime};base64,${Buffer.from(buf).toString('base64')}`
+  } catch {
+    return null
+  }
 }
