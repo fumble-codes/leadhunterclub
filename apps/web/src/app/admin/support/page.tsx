@@ -173,7 +173,9 @@ export default function AdminSupportPage() {
                   >
                     <div className="text-sm font-bold text-text-primary">{ticket.subject}</div>
                     <div className="text-xxs text-text-secondary mt-0.5 flex items-center gap-2 capitalize">
-                      {ticket.category}
+                      <span>{ticket.category}</span>
+                      <span>·</span>
+                      <span className="normal-case">{new Date(ticket.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                       {ticket.category === 'bug' && (
                         <Badge size="sm" color="purple">BUG</Badge>
                       )}

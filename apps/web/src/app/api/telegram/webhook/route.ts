@@ -115,8 +115,8 @@ export async function POST(request: NextRequest) {
                   authorId: linkedUser.id,
                   authorRole: 'user',
                   body: photoDataUrl
-                    ? `Hunter sent an outreach screenshot on Telegram for reply-rate review.${caption ? `\n\nNote: ${caption}` : ''}`
-                    : `Hunter sent an outreach screenshot on Telegram for reply-rate review.\nTelegram file_id: ${largest.file_id}${caption ? `\n\nNote: ${caption}` : ''}`,
+                    ? `User clicked "Not Getting Reply" on Telegram outreach check-in and uploaded a screenshot for reply-rate review.${caption ? `\n\nUser note: ${caption}` : '\n\n(No text caption provided by user.)'}`
+                    : `User clicked "Not Getting Reply" on Telegram outreach check-in and uploaded a screenshot for reply-rate review.\nTelegram file_id: ${largest.file_id}${caption ? `\n\nUser note: ${caption}` : '\n\n(No text caption provided by user.)'}`,
                   imageUrl: photoDataUrl ? JSON.stringify([photoDataUrl]) : null,
                 },
               },
