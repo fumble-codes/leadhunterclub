@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { CheckIcon, PlayIcon } from '@heroicons/react/24/solid'
 import { triggerUnlockConfetti } from '@/lib/confetti'
+import { useAuth } from '@/hooks/useAuth'
+
+const TUTORIAL_EXCLUDED_EMAILS = new Set(['dualsparkstudio@gmail.com'])
 
 /**
  * First-visit tutorial popup (Stage D — Apple-keynote polish pass).
@@ -108,6 +111,7 @@ function markTutorialSeen(): void {
 export function TutorialPopup() {
   const reduced = useReducedMotion()
   const router = useRouter()
+  const { user, loading: authLoading } = useAuth()
 
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<TutorialStep>(0)
@@ -170,10 +174,17 @@ export function TutorialPopup() {
 
   // Auto-open ~800ms after mount (flag check is SSR-safe: runs only in this effect).
   useEffect(() => {
+    if (authLoading) return
+    const email = user?.email?.trim().toLowerCase()
+    if (email && TUTORIAL_EXCLUDED_EMAILS.has(email)) {
+      markTutorialSeen()
+      setOpen(false)
+      return
+    }
     if (!isDevForceOpen() && hasSeenTutorial()) return
     const t = setTimeout(() => setOpen(true), 800)
     return () => clearTimeout(t)
-  }, [])
+  }, [authLoading, user?.email])
 
   // Body scroll lock while open. Deliberately no ESC handler: the tutorial is
   // mandatory, so the keyboard must not offer an early exit either.
