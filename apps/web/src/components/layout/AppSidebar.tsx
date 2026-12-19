@@ -18,7 +18,9 @@ import {
   GiftIcon,
   TrophyIcon,
   UserGroupIcon,
+  EnvelopeIcon,
 } from '@heroicons/react/24/solid'
+import { isAutopilotAllowedEmail } from '@/lib/autopilot-access'
 
 const navItems = [
   { name: 'Lead Feed', href: '/leads', icon: BanknotesIcon },
@@ -76,9 +78,13 @@ export default function AppSidebar({
   const handleDemoNav = (href: string) => {
     if (!isHidden(href)) onNavItemClick?.(href)
   }
-  const visibleNavItems = hiddenPaths?.length
+  const baseNavItems = hiddenPaths?.length
     ? navItems.filter((item) => !isHidden(item.href))
     : navItems
+  const visibleNavItems =
+    !isDemo && isAutopilotAllowedEmail(user?.email)
+      ? [...baseNavItems, { name: 'Autopilot', href: '/autopilot', icon: EnvelopeIcon }]
+      : baseNavItems
 
   return (
     <aside
