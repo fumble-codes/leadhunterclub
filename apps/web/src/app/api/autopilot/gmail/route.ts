@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getAuthUser } from '@/lib/auth'
+import { isAutopilotAllowedEmail } from '@/lib/autopilot-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +28,9 @@ export async function GET(request: NextRequest) {
     if (!authUser) {
       return NextResponse.json({ code: 'UNAUTHORIZED', message: 'Authentication required' }, { status: 401 })
     }
+    if (!isAutopilotAllowedEmail(authUser.email)) {
+      return NextResponse.json({ code: 'FORBIDDEN', message: 'Outreach Autopilot is not enabled for this account.' }, { status: 403 })
+    }
 
     const { baseUrl, token } = await getBackendToken()
     const res = await fetch(`${baseUrl}/autopilot/gmail/connect`, {
@@ -48,6 +52,9 @@ export async function DELETE(request: NextRequest) {
     const authUser = await getAuthUser(request)
     if (!authUser) {
       return NextResponse.json({ code: 'UNAUTHORIZED', message: 'Authentication required' }, { status: 401 })
+    }
+    if (!isAutopilotAllowedEmail(authUser.email)) {
+      return NextResponse.json({ code: 'FORBIDDEN', message: 'Outreach Autopilot is not enabled for this account.' }, { status: 403 })
     }
 
     await db.outreachConnection.deleteMany({ where: { userId: authUser.uid } })

@@ -71,6 +71,7 @@ export default function AutopilotPage() {
   const [excludeInput, setExcludeInput] = useState('')
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [forbidden, setForbidden] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({})
 
@@ -81,6 +82,10 @@ export default function AutopilotPage() {
         fetch('/api/autopilot/config'),
         fetch(`/api/autopilot/leads?status=${encodeURIComponent(statusFilter)}`),
       ])
+      if (cfgRes.status === 401 || cfgRes.status === 403) {
+        setForbidden(true)
+        return
+      }
       if (cfgRes.ok) {
         const cfgJson = await cfgRes.json()
         const c = cfgJson.data?.config
@@ -179,6 +184,25 @@ export default function AutopilotPage() {
     { key: 'replied', label: `Replied (${stats.replied || 0})` },
     { key: 'all', label: 'All' },
   ]
+
+  if (forbidden) {
+    return (
+      <div className="min-h-screen bg-[#0b0d0f] text-text-primary flex items-center justify-center px-4">
+        <div className="max-w-md w-full rounded-xl border border-white/10 bg-white/[0.02] p-8 text-center">
+          <h1 className="text-lg font-semibold mb-2">Access Restricted</h1>
+          <p className="text-xs text-text-secondary mb-5">
+            This feature is currently in private beta and not enabled for your account.
+          </p>
+          <Link
+            href="/leads"
+            className="inline-flex px-4 py-2 text-xs font-semibold rounded-lg bg-accent-mint text-black hover:opacity-90"
+          >
+            Back to Leads
+          </Link>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-[#0b0d0f] text-text-primary px-4 py-8 sm:px-8 max-w-6xl mx-auto">
