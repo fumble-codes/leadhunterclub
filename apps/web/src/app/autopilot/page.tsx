@@ -1,0 +1,472 @@
+'use client'
+
+import React, { useEffect, useState, useCallback } from 'react'
+import Link from 'next/link'
+import {
+  EnvelopeIcon,
+  CheckBadgeIcon,
+  PauseCircleIcon,
+  PlayCircleIcon,
+  PaperAirplaneIcon,
+  ClockIcon,
+  NoSymbolIcon,
+  Cog6ToothIcon,
+  ArrowPathIcon,
+} from '@heroicons/react/24/outline'
+
+interface OutreachConfig {
+  id: string
+  enabled: boolean
+  paused: boolean
+  mode: 'approval' | 'auto'
+  nicheLabel: string | null
+  includeKeywords: string[]
+  excludeKeywords: string[]
+  dailyEmailCap: number
+  dailyWhatsappCap: number
+  spacingMinutes: number
+  quietStartHourIst: number
+  quietEndHourIst: number
+  styleProfile: string | null
+  senderName: string | null
+  senderSignature: string | null
+}
+
+interface OutreachMessage {
+  id: string
+  direction: string
+  channel: string
+  step: number
+  subject: string | null
+  body: string
+  status: string
+  sentAt: string | null
+  createdAt: string
+}
+
+interface OutreachLead {
+  id: string
+  recipientEmail: string | null
+  recipientPhone: string | null
+  recipientName: string | null
+  headline: string | null
+  currentStep: number
+  status: string
+  subject: string | null
+  replySnippet: string | null
+  nextSendAt: string | null
+  lastSentAt: string | null
+  repliedAt: string | null
+  messages: OutreachMessage[]
+}
+
+export default function AutopilotPage() {
+  const [config, setConfig] = useState<OutreachConfig | null>(null)
+  const [gmail, setGmail] = useState<{ email: string; status: string; lastError: string | null } | null>(null)
+  const [telegramConnected, setTelegramConnected] = useState(false)
+  const [leads, setLeads] = useState<OutreachLead[]>([])
+  const [stats, setStats] = useState<Record<string, number>>({})
+  const [statusFilter, setStatusFilter] = useState<string>('pending_approval')
+  const [includeInput, setIncludeInput] = useState('')
+  const [excludeInput, setExcludeInput] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [draftEdits, setDraftEdits] = useState<Record<string, string>>({})
+
+  const loadAll = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [cfgRes, leadsRes] = await Promise.all([
+        fetch('/api/autopilot/config'),
+        fetch(`/api/autopilot/leads?status=${encodeURIComponent(statusFilter)}`),
+      ])
+      if (cfgRes.ok) {
+        const cfgJson = await cfgRes.json()
+        const c = cfgJson.data?.config
+        setConfig(c)
+        setGmail(cfgJson.data?.gmail || null)
+        setTelegramConnected(Boolean(cfgJson.data?.telegramConnected))
+        if (c) {
+          setIncludeInput((c.includeKeywords || []).join(', '))
+          setExcludeInput((c.excludeKeywords || []).join(', '))
+        }
+      }
+      if (leadsRes.ok) {
+        const leadsJson = await leadsRes.json()
+        setLeads(leadsJson.data?.leads || [])
+        setStats(leadsJson.data?.stats || {})
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [statusFilter])
+
+  useEffect(() => {
+    loadAll()
+  }, [loadAll])
+
+  async function saveConfig(patch?: Partial<OutreachConfig>) {
+    if (!config) return
+    setSaving(true)
+    setNotice(null)
+    try {
+      const payload = {
+        ...config,
+        includeKeywords: includeInput.split(',').map((s) => s.trim()).filter(Boolean),
+        excludeKeywords: excludeInput.split(',').map((s) => s.trim()).filter(Boolean),
+        ...patch,
+      }
+      const res = await fetch('/api/autopilot/config', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (res.ok && json.data) {
+        setConfig(json.data)
+        setNotice('Settings saved.')
+      } else {
+        setNotice(json.message || 'Failed to save settings.')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function connectGmail() {
+    setNotice(null)
+    const res = await fetch('/api/autopilot/gmail')
+    const json = await res.json()
+    if (res.ok && json.data?.url) {
+      window.location.href = json.data.url
+    } else {
+      setNotice(json.error || 'Could not start Gmail connection.')
+    }
+  }
+
+  async function disconnectGmail() {
+    await fetch('/api/autopilot/gmail', { method: 'DELETE' })
+    setGmail(null)
+    setNotice('Gmail disconnected.')
+  }
+
+  async function approveDraft(message: OutreachMessage) {
+    const editedBody = draftEdits[message.id]
+    const res = await fetch(`/api/autopilot/messages/${message.id}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ editedBody }),
+    })
+    if (res.ok) {
+      setNotice('Draft approved and queued.')
+      loadAll()
+    }
+  }
+
+  async function skipLead(leadId: string) {
+    const res = await fetch(`/api/autopilot/leads/${leadId}/skip`, { method: 'POST' })
+    if (res.ok) {
+      setNotice('Lead skipped.')
+      loadAll()
+    }
+  }
+
+  const tabs = [
+    { key: 'pending_approval', label: `Needs Approval (${stats.pending_approval || 0})` },
+    { key: 'queued', label: `Queued (${stats.queued || 0})` },
+    { key: 'active', label: `Active (${stats.active || 0})` },
+    { key: 'replied', label: `Replied (${stats.replied || 0})` },
+    { key: 'all', label: 'All' },
+  ]
+
+  return (
+    <div className="min-h-screen bg-[#0b0d0f] text-text-primary px-4 py-8 sm:px-8 max-w-6xl mx-auto">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Outreach Autopilot</h1>
+          <p className="text-sm text-text-secondary mt-1">
+            Matches fresh leads to your niche, drafts 7-step follow-ups in your tone, and stops automatically on reply.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={loadAll}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-white/10 hover:bg-white/5"
+          >
+            <ArrowPathIcon className="w-4 h-4" strokeWidth={1.6} />
+            Refresh
+          </button>
+          {config && (
+            <button
+              onClick={() => saveConfig({ paused: !config.paused })}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-white/10 hover:bg-white/5"
+            >
+              {config.paused ? (
+                <>
+                  <PlayCircleIcon className="w-4 h-4 text-accent-mint" strokeWidth={1.6} />
+                  Resume
+                </>
+              ) : (
+                <>
+                  <PauseCircleIcon className="w-4 h-4 text-accent-purple" strokeWidth={1.6} />
+                  Pause
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {notice && (
+        <div className="mb-4 px-4 py-2.5 text-xs rounded-lg border border-accent-mint/30 bg-accent-mint/10 text-accent-mint">
+          {notice}
+        </div>
+      )}
+
+      {/* Connections */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-lg border border-white/10 bg-white/[0.03] flex items-center justify-center shrink-0">
+              <EnvelopeIcon className="w-5 h-5 text-accent-mint" strokeWidth={1.6} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Gmail Connection</div>
+              <div className="text-xs text-text-secondary truncate">
+                {gmail ? `${gmail.email} (${gmail.status})` : 'Not connected yet'}
+              </div>
+            </div>
+          </div>
+          {gmail ? (
+            <button
+              onClick={disconnectGmail}
+              className="px-3 py-1.5 text-xs rounded-lg border border-white/10 hover:bg-white/5 shrink-0"
+            >
+              Disconnect
+            </button>
+          ) : (
+            <button
+              onClick={connectGmail}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-accent-mint text-black hover:opacity-90 shrink-0"
+            >
+              Connect Gmail
+            </button>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-lg border border-white/10 bg-white/[0.03] flex items-center justify-center shrink-0">
+              <CheckBadgeIcon className="w-5 h-5 text-accent-purple" strokeWidth={1.6} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Telegram Approvals & Alerts</div>
+              <div className="text-xs text-text-secondary">
+                {telegramConnected ? 'Connected — approval cards & reply alerts active' : 'Connect in Settings to receive instant alerts'}
+              </div>
+            </div>
+          </div>
+          <Link
+            href="/settings"
+            className="px-3 py-1.5 text-xs rounded-lg border border-white/10 hover:bg-white/5 shrink-0"
+          >
+            {telegramConnected ? 'Manage' : 'Connect'}
+          </Link>
+        </div>
+      </div>
+
+      {/* Settings */}
+      {config && (
+        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-5 mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Cog6ToothIcon className="w-4 h-4 text-text-secondary" strokeWidth={1.6} />
+              Autopilot Rules
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.enabled}
+                onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
+                className="accent-[#43ed9e]"
+              />
+              Enabled
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            <div>
+              <label className="block text-text-secondary mb-1">Mode</label>
+              <select
+                value={config.mode}
+                onChange={(e) => setConfig({ ...config, mode: e.target.value as 'approval' | 'auto' })}
+                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
+              >
+                <option value="approval">Approval Mode (recommended)</option>
+                <option value="auto">Auto Mode</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-text-secondary mb-1">Daily Email Cap</label>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={config.dailyEmailCap}
+                onChange={(e) => setConfig({ ...config, dailyEmailCap: Number(e.target.value) })}
+                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
+              />
+            </div>
+            <div>
+              <label className="block text-text-secondary mb-1">Spacing (minutes)</label>
+              <input
+                type="number"
+                min={5}
+                max={120}
+                value={config.spacingMinutes}
+                onChange={(e) => setConfig({ ...config, spacingMinutes: Number(e.target.value) })}
+                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-text-secondary mb-1">Include Keywords (comma separated)</label>
+              <input
+                type="text"
+                placeholder="shopify, wordpress, next.js, landing page, web development"
+                value={includeInput}
+                onChange={(e) => setIncludeInput(e.target.value)}
+                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-text-secondary mb-1">Exclude Keywords (comma separated)</label>
+              <input
+                type="text"
+                placeholder="flutter, react native, mobile app, seo, graphic design"
+                value={excludeInput}
+                onChange={(e) => setExcludeInput(e.target.value)}
+                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
+              />
+            </div>
+            <div>
+              <label className="block text-text-secondary mb-1">Sender Name</label>
+              <input
+                type="text"
+                value={config.senderName || ''}
+                onChange={(e) => setConfig({ ...config, senderName: e.target.value })}
+                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-text-secondary mb-1">Email Signature</label>
+              <input
+                type="text"
+                placeholder="Best, Your Name"
+                value={config.senderSignature || ''}
+                onChange={(e) => setConfig({ ...config, senderSignature: e.target.value })}
+                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between gap-4">
+            <div className="text-xs text-text-secondary flex items-center gap-1.5">
+              <ClockIcon className="w-4 h-4" strokeWidth={1.6} />
+              Quiet hours: {config.quietStartHourIst}:00 – {config.quietEndHourIst}:00 IST
+            </div>
+            <button
+              disabled={saving}
+              onClick={() => saveConfig()}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-accent-mint text-black hover:opacity-90 disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 mb-4">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setStatusFilter(t.key)}
+            className={`px-3 py-1.5 text-xs rounded-lg border transition-colors ${
+              statusFilter === t.key
+                ? 'border-accent-mint bg-accent-mint/10 text-accent-mint font-semibold'
+                : 'border-white/10 text-text-secondary hover:bg-white/5'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Leads Queue */}
+      <div className="space-y-4">
+        {loading && <div className="text-xs text-text-secondary py-8 text-center">Loading autopilot queue...</div>}
+        {!loading && leads.length === 0 && (
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-10 text-center text-sm text-text-secondary">
+            No leads in this bucket yet. Once Gmail is connected and Autopilot is enabled, fresh matches appear here automatically.
+          </div>
+        )}
+        {!loading &&
+          leads.map((lead) => {
+            const latestDraft = lead.messages.find((m) => m.direction === 'outbound' && m.status === 'draft')
+            return (
+              <div key={lead.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+                  <div>
+                    <div className="text-sm font-semibold">{lead.headline || lead.recipientEmail}</div>
+                    <div className="text-xs text-text-secondary mt-0.5">
+                      {lead.recipientEmail || 'No email'} · Step {lead.currentStep} · Status: {lead.status}
+                    </div>
+                  </div>
+                  {lead.status !== 'replied' && lead.status !== 'skipped' && (
+                    <button
+                      onClick={() => skipLead(lead.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg border border-white/10 text-text-secondary hover:bg-white/5"
+                    >
+                      <NoSymbolIcon className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      Skip
+                    </button>
+                  )}
+                </div>
+
+                {lead.replySnippet && (
+                  <div className="mt-2 p-3 rounded-lg border border-accent-mint/30 bg-accent-mint/10 text-xs">
+                    <span className="font-semibold text-accent-mint">Reply: </span>
+                    {lead.replySnippet}
+                  </div>
+                )}
+
+                {latestDraft && (
+                  <div className="mt-3 space-y-2">
+                    <div className="text-xs text-text-secondary">
+                      Subject: <span className="text-text-primary">{latestDraft.subject}</span>
+                    </div>
+                    <textarea
+                      rows={5}
+                      value={draftEdits[latestDraft.id] ?? latestDraft.body}
+                      onChange={(e) => setDraftEdits({ ...draftEdits, [latestDraft.id]: e.target.value })}
+                      className="w-full rounded-lg border border-white/10 bg-[#111417] p-3 text-xs text-text-primary leading-relaxed"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        onClick={() => approveDraft(latestDraft)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-accent-mint text-black hover:opacity-90"
+                      >
+                        <PaperAirplaneIcon className="w-3.5 h-3.5" strokeWidth={1.6} />
+                        Approve & Queue
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+      </div>
+    </div>
+  )
+}

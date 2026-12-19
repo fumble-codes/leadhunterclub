@@ -32,6 +32,38 @@ export async function POST(request: NextRequest) {
       const data = String(cb.data || '')
       const targetChatId = cb.message?.chat?.id || cb.from?.id
 
+      if (data.startsWith('ap_approve:')) {
+        const messageId = data.slice('ap_approve:'.length).trim()
+        const msg = await db.outreachMessage.findUnique({ where: { id: messageId } })
+        if (!msg) {
+          await answerCallbackQuery(cb.id, 'Draft not found')
+          return NextResponse.json({ ok: true })
+        }
+        await db.outreachMessage.update({ where: { id: msg.id }, data: { status: 'approved' } })
+        await db.outreachLead.update({
+          where: { id: msg.outreachLeadId },
+          data: { status: 'queued', nextSendAt: new Date() },
+        })
+        await db.outreachStyleExample.create({
+          data: { userId: msg.userId, step: msg.step, source: 'approved', body: msg.body },
+        }).catch(() => {})
+        await answerCallbackQuery(cb.id, 'Approved & queued!')
+        await sendTelegramMessage(targetChatId, `✅ <b>Approved!</b> Draft queued for sending within your daily cap & quiet hours.`)
+        return NextResponse.json({ ok: true })
+      }
+
+      if (data.startsWith('ap_skip:')) {
+        const leadId = data.slice('ap_skip:'.length).trim()
+        await db.outreachLead.update({ where: { id: leadId }, data: { status: 'skipped', nextSendAt: null } }).catch(() => {})
+        await db.outreachMessage.updateMany({
+          where: { outreachLeadId: leadId, status: { in: ['draft', 'approved'] } },
+          data: { status: 'skipped' },
+        }).catch(() => {})
+        await answerCallbackQuery(cb.id, 'Skipped')
+        await sendTelegramMessage(targetChatId, `⏭ <b>Skipped.</b> This lead will not be contacted.`)
+        return NextResponse.json({ ok: true })
+      }
+
       if (data === 'hunting_checkin:getting_replies') {
         await answerCallbackQuery(cb.id, 'Awesome!')
         await sendTelegramMessage(

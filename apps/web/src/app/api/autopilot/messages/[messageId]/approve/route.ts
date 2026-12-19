@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { db } from '@/lib/db'
+import { getAuthUser } from '@/lib/auth'
+
+export const dynamic = 'force-dynamic'
+
+export async function POST(
+  request: NextRequest,
+  context: { params: { messageId: string } },
+) {
+  try {
+    const authUser = await getAuthUser(request)
+    if (!authUser) {
+      return NextResponse.json({ code: 'UNAUTHORIZED', message: 'Authentication required' }, { status: 401 })
+    }
+
+    const messageId = context.params.messageId
+    const body = await request.json().catch(() => ({}))
+    const editedBody = typeof body.editedBody === 'string' ? body.editedBody.trim() : undefined
+    const editedSubject = typeof body.editedSubject === 'string' ? body.editedSubject.trim() : undefined
+
+    const msg = await db.outreachMessage.findFirst({
+      where: { id: messageId, userId: authUser.uid },
+      include: { outreachLead: true },
+    })
+    if (!msg) {
+      return NextResponse.json({ success: false, message: 'Draft message not found' }, { status: 404 })
+    }
+
+    const wasEdited = Boolean(editedBody && editedBody !== msg.body.trim())
+    const finalBody = editedBody || msg.body
+    const finalSubject = editedSubject || msg.subject || msg.outreachLead.subject || 'Quick question'
+
+    await db.outreachMessage.update({
+      where: { id: msg.id },
+      data: {
+        body: finalBody,
+        subject: finalSubject,
+        userEdited: wasEdited || msg.userEdited,
+        status: 'approved',
+      },
+    })
+
+    await db.outreachLead.update({
+      where: { id: msg.outreachLeadId },
+      data: {
+        status: 'queued',
+        subject: finalSubject,
+        nextSendAt: new Date(),
+      },
+    })
+
+    await db.outreachStyleExample.create({
+      data: {
+        userId: authUser.uid,
+        step: msg.step,
+        source: wasEdited ? 'edit' : 'approved',
+        body: finalBody,
+      },
+    })
+
+    return NextResponse.json({ success: true, data: { queued: true } })
+  } catch (error: any) {
+    console.error('[Autopilot Approve POST]', error)
+    return NextResponse.json({ success: false, message: error?.message || 'Failed to approve message' }, { status: 500 })
+  }
+}
