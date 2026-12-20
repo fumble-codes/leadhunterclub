@@ -432,7 +432,7 @@ export default function AutopilotPage() {
         {loading && <div className="text-xs text-text-secondary py-8 text-center">Loading autopilot queue...</div>}
         {!loading && leads.length === 0 && (
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-10 text-center text-sm text-text-secondary">
-            No leads in this bucket yet. Once Gmail is connected and Autopilot is enabled, fresh matches appear here automatically.
+            No leads in this bucket yet. Go to Saved Leads and click &quot;Set Outreach&quot; on any lead to start drafting &amp; sending.
           </div>
         )}
         {!loading &&

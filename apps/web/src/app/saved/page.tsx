@@ -28,6 +28,8 @@ import Link from 'next/link'
 import { AppLead } from '@/types/lead'
 import { Badge, Button, CustomLoader, CreditExhaustedModal } from '@/components/ui'
 import { useToast } from '@/components/ui/Toast'
+import { useAuth } from '@/hooks/useAuth'
+import { isAutopilotAllowedEmail } from '@/lib/autopilot-access'
 import { getFirebaseToken } from '@/lib/firebase'
 import { buildLeadIntelText } from '@/lib/intel'
 import { toCsv, toTsv, downloadXlsx, leadsToRows } from '@/lib/csv'
@@ -76,6 +78,62 @@ export default function SavedLeadsPage() {
   const mainRef = useRef<HTMLElement | null>(null)
   const tableCardRef = useRef<HTMLDivElement | null>(null)
   const { addToast } = useToast()
+  const { user: authUser } = useAuth()
+  const autopilotAllowed = isAutopilotAllowedEmail(authUser?.email)
+  const [autopilotEnrolledIds, setAutopilotEnrolledIds] = useState<Set<string>>(new Set())
+  const [enrollingId, setEnrollingId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!autopilotAllowed) return
+    fetch('/api/autopilot/leads?status=all')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        const list = json?.data?.leads
+        if (Array.isArray(list)) {
+          setAutopilotEnrolledIds(new Set(list.map((x: any) => String(x.leadPostId))))
+        }
+      })
+      .catch(() => {})
+  }, [autopilotAllowed])
+
+  const handleSetOutreach = async (lead: AppLead) => {
+    if (enrollingId) return
+    setEnrollingId(lead.id)
+    try {
+      const res = await fetch('/api/autopilot/enroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          leadPostId: lead.id,
+          recipientEmail: lead.email || undefined,
+          recipientPhone: (lead as any).phone || undefined,
+          recipientName: lead.name || undefined,
+          title: lead.company || lead.name || undefined,
+          content: (lead as any).description || (lead as any).rawText || (lead as any).intel || '',
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) {
+        addToast({ type: 'error', message: json?.error || json?.message || 'Could not set outreach.' })
+        return
+      }
+      setAutopilotEnrolledIds((prev) => {
+        const next = new Set(prev)
+        next.add(lead.id)
+        return next
+      })
+      addToast({
+        type: 'success',
+        message: json?.data?.alreadyEnrolled
+          ? 'Already enrolled in Autopilot.'
+          : 'Outreach draft created — check /autopilot & Telegram.',
+      })
+    } catch {
+      addToast({ type: 'error', message: 'Failed to connect to Autopilot.' })
+    } finally {
+      setEnrollingId(null)
+    }
+  }
 
   // Mirror every optimistic change locally first, then replay it to the server.
   const mirrorChange = async (leadAfter: AppLead, type: PendingOpType, payload: Record<string, unknown> = {}) => {
@@ -1024,7 +1082,31 @@ export default function SavedLeadsPage() {
                           </div>
                         </div>
 
-                        <div className="col-span-3 text-right flex items-center justify-end relative pr-2">
+                        <div className="col-span-3 text-right flex items-center justify-end gap-2 relative pr-2">
+                          {autopilotAllowed && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleSetOutreach(lead)
+                              }}
+                              disabled={enrollingId === lead.id || autopilotEnrolledIds.has(lead.id)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-lg text-xs font-semibold border transition-all shrink-0 ${
+                                autopilotEnrolledIds.has(lead.id)
+                                  ? 'bg-accent-mint/10 text-accent-mint border-accent-mint/30 cursor-default'
+                                  : 'bg-accent-purple/10 hover:bg-accent-purple/20 text-accent-purple border-accent-purple/30'
+                              }`}
+                            >
+                              <PaperAirplaneIcon className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {enrollingId === lead.id
+                                  ? 'Setting...'
+                                  : autopilotEnrolledIds.has(lead.id)
+                                    ? 'Outreach Set'
+                                    : 'Set Outreach'}
+                              </span>
+                            </button>
+                          )}
                           <div className="relative inline-block text-left" onClick={(e) => e.stopPropagation()}>
                             {(() => {
                               const currentAction = statusActionConfig[lead.status] || {
