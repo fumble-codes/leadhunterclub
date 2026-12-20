@@ -59,6 +59,8 @@ export default function SavedLeadsPage() {
   const [activeTab, setActiveTab] = useState('All Leads')
   const [searchTerm, setSearchTerm] = useState('')
   const [disputeLeadId, setDisputeLeadId] = useState<string | null>(null)
+  const [followUpModal, setFollowUpModal] = useState<{ id: string; current: number } | null>(null)
+  const [followUpInput, setFollowUpInput] = useState('0')
   const [page, setPage] = useState(1)
   const [savedLeads, setSavedLeads] = useState<AppLead[]>([])
   const [recoveredIds, setRecoveredIds] = useState<Set<string>>(new Set())
@@ -969,10 +971,10 @@ export default function SavedLeadsPage() {
               <div className="min-w-[760px]">
                 <div className="grid grid-cols-12 gap-4 px-6 sm:px-8 py-4 border-b border-white/[0.05] text-xxs font-bold text-text-secondary uppercase tracking-super">
                   <div className="col-span-1 sticky left-0 z-20 -ml-6 pl-6 sm:-ml-8 sm:pl-8 bg-surface border-r border-white/5">Status</div>
-                  <div className="col-span-4">Lead</div>
+                  <div className="col-span-3">Lead</div>
                   <div className="col-span-2">Stage</div>
                   <div className="col-span-2">Urgency</div>
-                  <div className="col-span-3 text-right pr-2">Actions</div>
+                  <div className="col-span-4 text-right pr-2">Actions</div>
                 </div>
 
                 <div className="divide-y divide-white/[0.03]">
@@ -1000,7 +1002,7 @@ export default function SavedLeadsPage() {
                           />
                         </div>
 
-                        <div className="col-span-4 flex items-center gap-3">
+                        <div className="col-span-3 flex items-center gap-3">
                           <div className={`w-9 h-9 rounded-full border flex items-center justify-center text-11 font-bold overflow-hidden shrink-0 ${
                             lead.isRevealed
                               ? 'bg-surface-elevated border-white/10 text-text-primary'
@@ -1082,7 +1084,7 @@ export default function SavedLeadsPage() {
                           </div>
                         </div>
 
-                        <div className="col-span-3 text-right flex items-center justify-end gap-2 relative pr-2">
+                        <div className="col-span-4 text-right flex items-center justify-end gap-2 relative pr-2">
                           {autopilotAllowed && (
                             <button
                               type="button"
@@ -1123,7 +1125,7 @@ export default function SavedLeadsPage() {
                                     else actionBtnRefs.current.delete(lead.id)
                                   }}
                                   onClick={() => toggleActionMenu(lead.id)}
-                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-lg text-xs font-semibold border transition-all ${
+                                  className={`inline-flex items-center justify-between gap-1.5 px-3 py-1.5 min-h-[44px] min-w-[156px] rounded-lg text-xs font-semibold border transition-all ${
                                     isDropdownOpen
                                       ? 'bg-white/15 text-text-primary border-primary/40 shadow-sm'
                                       : 'bg-white/5 hover:bg-white/10 text-text-secondary hover:text-text-primary border-white/10'
@@ -1131,8 +1133,10 @@ export default function SavedLeadsPage() {
                                   aria-expanded={isDropdownOpen}
                                   aria-haspopup="true"
                                 >
-                                  <ActionIcon className={`w-3.5 h-3.5 shrink-0 ${currentAction.iconColor ?? 'text-primary'}`} />
-                                  <span>{currentAction.label}</span>
+                                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                    <ActionIcon className={`w-3.5 h-3.5 shrink-0 ${currentAction.iconColor ?? 'text-primary'}`} />
+                                    <span>{currentAction.label}</span>
+                                  </span>
                                   <ChevronDownIcon
                                     className={`w-3.5 h-3.5 transition-transform duration-200 ${
                                       isDropdownOpen ? 'rotate-180 text-primary' : 'text-text-secondary'
@@ -1253,13 +1257,8 @@ export default function SavedLeadsPage() {
                                         type="button"
                                         onClick={() => {
                                           const current = lead.followUpCount ?? 0
-                                          const input = prompt(`Set follow-up count (current: ${current}):`, String(current))
-                                          if (input !== null) {
-                                            const n = parseInt(input, 10)
-                                            if (!isNaN(n) && n >= 0) {
-                                              handleSetFollowUpCount(lead.id, n)
-                                            }
-                                          }
+                                          setFollowUpInput(String(current))
+                                          setFollowUpModal({ id: lead.id, current })
                                           setOpenActionDropdownId(null)
                                         }}
                                         className="w-full flex items-center justify-between px-3 py-2.5 text-xs text-text-secondary hover:bg-white/5 transition-colors"
@@ -1609,6 +1608,57 @@ export default function SavedLeadsPage() {
         leadId={disputeLeadId}
         onClose={() => setDisputeLeadId(null)}
       />
+      {followUpModal && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setFollowUpModal(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#121416] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-bold text-text-primary">Set Follow-up Count</h3>
+            <p className="text-xs text-text-secondary mt-1">
+              Current count: <span className="text-text-primary font-semibold">{followUpModal.current}</span>
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const n = parseInt(followUpInput, 10)
+                if (!isNaN(n) && n >= 0) {
+                  handleSetFollowUpCount(followUpModal.id, n)
+                }
+                setFollowUpModal(null)
+              }}
+              className="mt-4 space-y-4"
+            >
+              <input
+                type="number"
+                min={0}
+                autoFocus
+                value={followUpInput}
+                onChange={(e) => setFollowUpInput(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-sm text-text-primary focus:border-primary/60 focus:outline-none"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFollowUpModal(null)}
+                  className="px-3.5 py-2 text-xs font-medium rounded-lg border border-white/10 text-text-secondary hover:bg-white/5"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-primary text-black hover:opacity-90"
+                >
+                  Save Count
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
       <CreditExhaustedModal />
     </main>
   )
