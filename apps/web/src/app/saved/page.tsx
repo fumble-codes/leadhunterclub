@@ -1093,7 +1093,7 @@ export default function SavedLeadsPage() {
                                 handleSetOutreach(lead)
                               }}
                               disabled={enrollingId === lead.id || autopilotEnrolledIds.has(lead.id)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-lg text-xs font-semibold border transition-all shrink-0 ${
+                              className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[44px] w-[128px] rounded-lg text-xs font-semibold border transition-all shrink-0 whitespace-nowrap ${
                                 autopilotEnrolledIds.has(lead.id)
                                   ? 'bg-accent-mint/10 text-accent-mint border-accent-mint/30 cursor-default'
                                   : 'bg-accent-purple/10 hover:bg-accent-purple/20 text-accent-purple border-accent-purple/30'
@@ -1125,7 +1125,7 @@ export default function SavedLeadsPage() {
                                     else actionBtnRefs.current.delete(lead.id)
                                   }}
                                   onClick={() => toggleActionMenu(lead.id)}
-                                  className={`inline-flex items-center justify-between gap-1.5 px-3 py-1.5 min-h-[44px] min-w-[156px] rounded-lg text-xs font-semibold border transition-all ${
+                                  className={`inline-flex items-center justify-between gap-1.5 px-3 py-1.5 min-h-[44px] w-[178px] rounded-lg text-xs font-semibold border transition-all shrink-0 ${
                                     isDropdownOpen
                                       ? 'bg-white/15 text-text-primary border-primary/40 shadow-sm'
                                       : 'bg-white/5 hover:bg-white/10 text-text-secondary hover:text-text-primary border-white/10'
