@@ -50,6 +50,8 @@ interface OutreachLead {
   recipientPhone: string | null
   recipientName: string | null
   headline: string | null
+  projectSummary: string | null
+  wantsSummary: string | null
   currentStep: number
   status: string
   subject: string | null
@@ -67,8 +69,6 @@ export default function AutopilotPage() {
   const [leads, setLeads] = useState<OutreachLead[]>([])
   const [stats, setStats] = useState<Record<string, number>>({})
   const [statusFilter, setStatusFilter] = useState<string>('pending_approval')
-  const [includeInput, setIncludeInput] = useState('')
-  const [excludeInput, setExcludeInput] = useState('')
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [forbidden, setForbidden] = useState(false)
@@ -92,10 +92,6 @@ export default function AutopilotPage() {
         setConfig(c)
         setGmail(cfgJson.data?.gmail || null)
         setTelegramConnected(Boolean(cfgJson.data?.telegramConnected))
-        if (c) {
-          setIncludeInput((c.includeKeywords || []).join(', '))
-          setExcludeInput((c.excludeKeywords || []).join(', '))
-        }
       }
       if (leadsRes.ok) {
         const leadsJson = await leadsRes.json()
@@ -118,8 +114,6 @@ export default function AutopilotPage() {
     try {
       const payload = {
         ...config,
-        includeKeywords: includeInput.split(',').map((s) => s.trim()).filter(Boolean),
-        excludeKeywords: excludeInput.split(',').map((s) => s.trim()).filter(Boolean),
         ...patch,
       }
       const res = await fetch('/api/autopilot/config', {
@@ -353,26 +347,6 @@ export default function AutopilotPage() {
                 className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
               />
             </div>
-            <div className="sm:col-span-2 lg:col-span-3">
-              <label className="block text-text-secondary mb-1">Include Keywords (comma separated)</label>
-              <input
-                type="text"
-                placeholder="shopify, wordpress, next.js, landing page, web development"
-                value={includeInput}
-                onChange={(e) => setIncludeInput(e.target.value)}
-                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
-              />
-            </div>
-            <div className="sm:col-span-2 lg:col-span-3">
-              <label className="block text-text-secondary mb-1">Exclude Keywords (comma separated)</label>
-              <input
-                type="text"
-                placeholder="flutter, react native, mobile app, seo, graphic design"
-                value={excludeInput}
-                onChange={(e) => setExcludeInput(e.target.value)}
-                className="w-full rounded-lg border border-white/10 bg-[#111417] px-3 py-2 text-text-primary"
-              />
-            </div>
             <div>
               <label className="block text-text-secondary mb-1">Sender Name</label>
               <input
@@ -438,13 +412,70 @@ export default function AutopilotPage() {
         {!loading &&
           leads.map((lead) => {
             const latestDraft = lead.messages.find((m) => m.direction === 'outbound' && m.status === 'draft')
+            const displayName = lead.recipientName || lead.recipientEmail || 'Lead'
+            const initials = displayName
+              .split(/[\s@._-]+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0]?.toUpperCase() || '')
+              .join('') || 'L'
+
             return (
               <div key={lead.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
-                  <div>
-                    <div className="text-sm font-semibold">{lead.headline || lead.recipientEmail}</div>
-                    <div className="text-xs text-text-secondary mt-0.5">
-                      {lead.recipientEmail || 'No email'} · Step {lead.currentStep} · Status: {lead.status}
+                  {/* Lead Identity with Saved-Leads style hover preview card */}
+                  <div className="group relative flex items-center gap-3 min-w-0 cursor-default">
+                    <div className="w-9 h-9 rounded-full border border-white/10 bg-white/[0.04] flex items-center justify-center text-xs font-bold text-text-primary shrink-0">
+                      {initials}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">{lead.recipientName || lead.headline || lead.recipientEmail}</div>
+                      <div className="text-xs text-text-secondary mt-0.5 truncate">
+                        {lead.recipientEmail || 'No email'} · Step {lead.currentStep} · Status: {lead.status.replace('_', ' ')}
+                      </div>
+                    </div>
+
+                    {/* Hover Card (matches Saved Leads preview popover) */}
+                    <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-2 z-50 w-80 rounded-2xl border border-white/10 bg-[#1a1a1a] p-4 shadow-2xl">
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="w-9 h-9 rounded-full border border-white/10 bg-white/[0.05] flex items-center justify-center text-xs font-bold text-text-primary shrink-0">
+                          {initials}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-text-primary truncate">
+                            {lead.recipientName || 'Lead'}
+                          </div>
+                          <div className="text-xxs text-text-secondary truncate">
+                            {lead.headline || 'Outreach Lead'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="space-y-1.5 text-xs text-text-secondary">
+                        {lead.recipientEmail && (
+                          <div className="flex items-center gap-2 text-text-primary truncate">
+                            <EnvelopeIcon className="w-3.5 h-3.5 text-accent-purple shrink-0" strokeWidth={1.6} />
+                            <span className="truncate">{lead.recipientEmail}</span>
+                          </div>
+                        )}
+                        {lead.projectSummary && (
+                          <p className="text-xxs leading-relaxed text-text-secondary pt-1 line-clamp-3">
+                            {lead.projectSummary}
+                          </p>
+                        )}
+                        {lead.wantsSummary && (
+                          <p className="text-xxs leading-relaxed text-text-primary/80 line-clamp-2">
+                            {lead.wantsSummary}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-white/[0.08]">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-accent-purple/15 text-accent-purple border border-accent-purple/30">
+                          {lead.status.replace('_', ' ')}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/5 text-text-secondary border border-white/10">
+                          Step {lead.currentStep} / 6
+                        </span>
+                      </div>
                     </div>
                   </div>
                   {lead.status !== 'replied' && lead.status !== 'skipped' && (

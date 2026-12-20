@@ -30,7 +30,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
     }
   }, [])
 
-  const appRoutes = ['/dashboard', '/leads', '/saved', '/analytics', '/settings', '/support', '/referrals', '/rewards', '/community']
+  const appRoutes = ['/dashboard', '/leads', '/saved', '/analytics', '/settings', '/support', '/referrals', '/rewards', '/community', '/autopilot']
   const adminRoutes = ['/admin']
   const authRoutes = ['/login', '/register']
   const onboardingRoutes = ['/onboarding', '/verify-email', '/pending-approval', '/admin-register']
