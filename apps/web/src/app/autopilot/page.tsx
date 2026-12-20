@@ -73,6 +73,7 @@ export default function AutopilotPage() {
   const [loading, setLoading] = useState(true)
   const [forbidden, setForbidden] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [expandedLeadId, setExpandedLeadId] = useState<string | null>(null)
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({})
 
   const loadAll = useCallback(async () => {
@@ -412,6 +413,7 @@ export default function AutopilotPage() {
         {!loading &&
           leads.map((lead) => {
             const latestDraft = lead.messages.find((m) => m.direction === 'outbound' && m.status === 'draft')
+            const isExpanded = expandedLeadId === lead.id
             const displayName = lead.recipientName || lead.recipientEmail || 'Lead'
             const initials = displayName
               .split(/[\s@._-]+/)
@@ -422,72 +424,102 @@ export default function AutopilotPage() {
 
             return (
               <div key={lead.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-5">
-                <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
-                  {/* Lead Identity with Saved-Leads style hover preview card */}
-                  <div className="group relative flex items-center gap-3 min-w-0 cursor-default">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  {/* Clickable Lead Header */}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedLeadId(isExpanded ? null : lead.id)}
+                    className="flex items-center gap-3 min-w-0 text-left flex-1 hover:opacity-90 transition-opacity"
+                  >
                     <div className="w-9 h-9 rounded-full border border-white/10 bg-white/[0.04] flex items-center justify-center text-xs font-bold text-text-primary shrink-0">
                       {initials}
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">{lead.recipientName || lead.headline || lead.recipientEmail}</div>
                       <div className="text-xs text-text-secondary mt-0.5 truncate">
-                        {lead.recipientEmail || 'No email'} · Step {lead.currentStep} · Status: {lead.status.replace('_', ' ')}
+                        {lead.recipientEmail || 'No email'} · Step {lead.currentStep} / 6 · {lead.status.replace('_', ' ')} · {lead.messages.length} msg{lead.messages.length === 1 ? '' : 's'}
                       </div>
                     </div>
-
-                    {/* Hover Card (matches Saved Leads preview popover) */}
-                    <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-2 z-50 w-80 rounded-2xl border border-white/10 bg-[#1a1a1a] p-4 shadow-2xl">
-                      <div className="flex items-center gap-3 mb-3">
-                        <div className="w-9 h-9 rounded-full border border-white/10 bg-white/[0.05] flex items-center justify-center text-xs font-bold text-text-primary shrink-0">
-                          {initials}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-sm font-bold text-text-primary truncate">
-                            {lead.recipientName || 'Lead'}
-                          </div>
-                          <div className="text-xxs text-text-secondary truncate">
-                            {lead.headline || 'Outreach Lead'}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="space-y-1.5 text-xs text-text-secondary">
-                        {lead.recipientEmail && (
-                          <div className="flex items-center gap-2 text-text-primary truncate">
-                            <EnvelopeIcon className="w-3.5 h-3.5 text-accent-purple shrink-0" strokeWidth={1.6} />
-                            <span className="truncate">{lead.recipientEmail}</span>
-                          </div>
-                        )}
-                        {lead.projectSummary && (
-                          <p className="text-xxs leading-relaxed text-text-secondary pt-1 line-clamp-3">
-                            {lead.projectSummary}
-                          </p>
-                        )}
-                        {lead.wantsSummary && (
-                          <p className="text-xxs leading-relaxed text-text-primary/80 line-clamp-2">
-                            {lead.wantsSummary}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-white/[0.08]">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-accent-purple/15 text-accent-purple border border-accent-purple/30">
-                          {lead.status.replace('_', ' ')}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/5 text-text-secondary border border-white/10">
-                          Step {lead.currentStep} / 6
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  </button>
                   {lead.status !== 'replied' && lead.status !== 'skipped' && (
                     <button
                       onClick={() => skipLead(lead.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg border border-white/10 text-text-secondary hover:bg-white/5"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg border border-white/10 text-text-secondary hover:bg-white/5 shrink-0"
                     >
                       <NoSymbolIcon className="w-3.5 h-3.5" strokeWidth={1.6} />
                       Skip
                     </button>
                   )}
                 </div>
+
+                {/* Expanded Lead Details + Message History */}
+                {isExpanded && (
+                  <div className="mt-4 pt-4 border-t border-white/[0.08] space-y-4">
+                    <div className="rounded-xl border border-white/[0.08] bg-black/25 p-4 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-semibold text-text-primary">{lead.headline || 'Outreach Lead'}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-accent-purple/15 text-accent-purple border border-accent-purple/30">
+                            {lead.status.replace('_', ' ')}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/5 text-text-secondary border border-white/10">
+                            Step {lead.currentStep} / 6
+                          </span>
+                        </div>
+                      </div>
+                      {lead.projectSummary && (
+                        <p className="text-text-secondary leading-relaxed">{lead.projectSummary}</p>
+                      )}
+                      {lead.wantsSummary && (
+                        <p className="text-text-primary/80 leading-relaxed">{lead.wantsSummary}</p>
+                      )}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
+                        Messages Sent &amp; Replies ({lead.messages.length})
+                      </div>
+                      {lead.messages.length === 0 && (
+                        <div className="text-xs text-text-secondary">No messages logged yet.</div>
+                      )}
+                      {lead.messages.map((m) => (
+                        <div
+                          key={m.id}
+                          className={`rounded-xl border p-3.5 text-xs ${
+                            m.direction === 'inbound'
+                              ? 'border-accent-mint/30 bg-accent-mint/10'
+                              : 'border-white/[0.08] bg-white/[0.02]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-text-primary">
+                                {m.direction === 'inbound' ? 'Client Reply' : `Step ${m.step} (${m.channel})`}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded text-[10px] uppercase font-semibold bg-white/5 text-text-secondary border border-white/10">
+                                {m.status}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-text-secondary">
+                              {new Date(m.sentAt || m.createdAt).toLocaleString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                          {m.subject && (
+                            <div className="text-[11px] text-text-secondary mb-1">
+                              Subject: <span className="text-text-primary">{m.subject}</span>
+                            </div>
+                          )}
+                          <p className="text-text-primary/90 whitespace-pre-wrap leading-relaxed">{m.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {lead.replySnippet && (
                   <div className="mt-2 p-3 rounded-lg border border-accent-mint/30 bg-accent-mint/10 text-xs">

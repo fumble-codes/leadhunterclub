@@ -23,8 +23,8 @@ export async function GET(request: NextRequest) {
         where: { userId: authUser.uid, ...(status ? { status } : {}) },
         include: {
           messages: {
-            orderBy: [{ step: 'desc' }, { createdAt: 'desc' }],
-            take: 5,
+            orderBy: [{ step: 'asc' }, { createdAt: 'asc' }],
+            take: 25,
           },
         },
         orderBy: { updatedAt: 'desc' },
