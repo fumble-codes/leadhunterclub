@@ -200,7 +200,8 @@ export default function AutopilotPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0b0d0f] text-text-primary px-4 py-8 sm:px-8 max-w-6xl mx-auto">
+    <div className="h-screen overflow-y-auto bg-[#0b0d0f] text-text-primary px-4 py-8 pb-24 sm:px-8">
+      <div className="max-w-6xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Outreach Autopilot</h1>
@@ -553,6 +554,7 @@ export default function AutopilotPage() {
               </div>
             )
           })}
+      </div>
       </div>
     </div>
   )
