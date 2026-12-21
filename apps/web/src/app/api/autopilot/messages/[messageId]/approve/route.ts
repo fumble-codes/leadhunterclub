@@ -45,12 +45,20 @@ export async function POST(
       },
     })
 
+    const STEP_DELAY_DAYS: Record<number, number> = { 0: 1, 1: 2, 2: 4, 3: 4, 4: 7, 5: 7, 6: 0 }
+    const delayDays = msg.step > 0 ? (STEP_DELAY_DAYS[msg.step - 1] ?? 4) : 0
+    const earliest =
+      msg.step > 0 && msg.outreachLead.lastSentAt
+        ? new Date(msg.outreachLead.lastSentAt.getTime() + delayDays * 24 * 60 * 60 * 1000)
+        : new Date()
+    const scheduledAt = new Date(Math.max(Date.now(), earliest.getTime()))
+
     await db.outreachLead.update({
       where: { id: msg.outreachLeadId },
       data: {
         status: 'queued',
         subject: finalSubject,
-        nextSendAt: new Date(),
+        nextSendAt: scheduledAt,
       },
     })
 
