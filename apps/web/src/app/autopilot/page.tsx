@@ -200,8 +200,8 @@ export default function AutopilotPage() {
   }
 
   return (
-    <div className="h-screen overflow-y-auto bg-[#0b0d0f] text-text-primary px-4 py-8 pb-24 sm:px-8">
-      <div className="max-w-6xl mx-auto">
+    <div className="flex-1 min-w-0 h-screen overflow-y-auto px-5 py-7 pb-24 sm:px-8">
+      <div className="w-full max-w-[1400px] mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Outreach Autopilot</h1>
