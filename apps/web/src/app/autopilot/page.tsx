@@ -478,12 +478,14 @@ export default function AutopilotPage() {
 
                     <div className="space-y-2.5">
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-                        Messages Sent &amp; Replies ({lead.messages.length})
+                        Messages Sent &amp; Replies ({lead.messages.filter((m) => m.status !== 'draft').length})
                       </div>
-                      {lead.messages.length === 0 && (
-                        <div className="text-xs text-text-secondary">No messages logged yet.</div>
+                      {lead.messages.filter((m) => m.status !== 'draft').length === 0 && (
+                        <div className="text-xs text-text-secondary">No sent messages yet.</div>
                       )}
-                      {lead.messages.map((m) => (
+                      {lead.messages
+                        .filter((m) => m.status !== 'draft')
+                        .map((m) => (
                         <div
                           key={m.id}
                           className={`rounded-xl border p-3.5 text-xs ${
