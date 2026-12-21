@@ -105,6 +105,7 @@ export default function AutopilotPage() {
   }, [statusFilter])
 
   useEffect(() => {
+    setExpandedLeadId(null)
     loadAll()
   }, [loadAll])
 
@@ -438,7 +439,7 @@ export default function AutopilotPage() {
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">{lead.recipientName || lead.headline || lead.recipientEmail}</div>
                       <div className="text-xs text-text-secondary mt-0.5 truncate">
-                        {lead.recipientEmail || 'No email'} · Step {lead.currentStep} / 6 · {lead.status.replace('_', ' ')} · {lead.messages.length} msg{lead.messages.length === 1 ? '' : 's'}
+                        {lead.recipientEmail || 'No email'} · Step {lead.currentStep} / 6 · {lead.status.replace('_', ' ')} · {lead.messages.length} msg{lead.messages.length === 1 ? '' : 's'} · <span className="text-accent-mint">{isExpanded ? 'Hide' : 'Click to view'}</span>
                       </div>
                     </div>
                   </button>
