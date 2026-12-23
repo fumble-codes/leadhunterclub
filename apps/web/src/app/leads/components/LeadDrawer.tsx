@@ -781,7 +781,7 @@ export default function LeadDrawer({
               <span>Copy lead intel</span>
             </button>
 
-            {lead.isRevealed && !lead.id.startsWith('mock') && !lead.id.startsWith('hero') && (
+            {(lead.isRevealed || lead.isSaved) && !lead.id.startsWith('mock') && !lead.id.startsWith('hero') && (
               existingDispute ? (
                 <a
                   href={`/support/${existingDispute.ticketId}`}

@@ -162,9 +162,15 @@ export default function AdminLeadsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
-  const [activeTab, setActiveTab] = useState<TabKey>('relevant')
+  const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    if (typeof window === 'undefined') return 'relevant'
+    return new URLSearchParams(window.location.search).get('search')?.trim() ? 'all' : 'relevant'
+  })
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([])
-  const [searchQuery, setSearchQuery] = useState('')
+  const [searchQuery, setSearchQuery] = useState(() => {
+    if (typeof window === 'undefined') return ''
+    return new URLSearchParams(window.location.search).get('search')?.trim() || ''
+  })
   const [counts, setCounts] = useState<LeadCounts>({})
   const [isTrainingAi, setIsTrainingAi] = useState(false)
   const [intelConfigured, setIntelConfigured] = useState<boolean | null>(null)

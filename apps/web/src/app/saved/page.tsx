@@ -1331,7 +1331,7 @@ export default function SavedLeadsPage() {
                                   Copy lead intel
                                 </button>
 
-                                {lead.isRevealed && !lead.id.startsWith('mock') && !lead.id.startsWith('hero') && (
+                                {(lead.isRevealed || lead.isSaved) && !lead.id.startsWith('mock') && !lead.id.startsWith('hero') && (
                                   <button
                                     type="button"
                                     onClick={() => {
