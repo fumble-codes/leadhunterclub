@@ -528,7 +528,23 @@ export default function AdminBroadcastPage() {
       grace_drips_enabled: boolean
       free_drip_interval_days: number
     }
+    dropConfig?: {
+      staggerEnabled: boolean
+      dropGapMinutes: number
+    }
+    queuedDropCount?: number
+    connectedCounts?: {
+      all: number
+      free: number
+      paid: number
+    }
   } | null>(null)
+  const [tgStaggerEnabled, setTgStaggerEnabled] = useState(true)
+  const [tgDropGapMinutes, setTgDropGapMinutes] = useState(15)
+  const [isSavingDropCfg, setIsSavingDropCfg] = useState(false)
+  const [tgBroadcastAudience, setTgBroadcastAudience] = useState<'all' | 'free' | 'paid'>('all')
+  const [tgBroadcastText, setTgBroadcastText] = useState('')
+  const [isSendingTgBroadcast, setIsSendingTgBroadcast] = useState(false)
   const [tgLoading, setTgLoading] = useState(false)
   const [tgChannelInput, setTgChannelInput] = useState('')
   const [isSavingTgChannel, setIsSavingTgChannel] = useState(false)
@@ -573,6 +589,10 @@ export default function AdminBroadcastPage() {
         }
         if (json.data.configuredChannelId) {
           setTgChannelInput(json.data.configuredChannelId)
+        }
+        if (json.data.dropConfig) {
+          setTgStaggerEnabled(json.data.dropConfig.staggerEnabled !== false)
+          setTgDropGapMinutes(Number(json.data.dropConfig.dropGapMinutes) || 15)
         }
       }
     } catch (err: any) {
@@ -2743,6 +2763,140 @@ export default function AdminBroadcastPage() {
             <h3 className="text-xs font-bold text-white tracking-wide uppercase">
               Community Lead Drops (Channel / Supergroup)
             </h3>
+          </div>
+
+          {/* Staggered Drop Timing + Audience Broadcast */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="p-3.5 rounded-xl bg-surface-elevated/40 border border-white/[0.04] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-white">Staggered Drop Timing</span>
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-text-secondary cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tgStaggerEnabled}
+                    onChange={(e) => setTgStaggerEnabled(e.target.checked)}
+                    className="accent-sky-400"
+                  />
+                  Enabled
+                </label>
+              </div>
+              <p className="text-[11px] text-text-secondary">
+                Spaces approved leads apart using varied message styles so group drops feel natural throughout the day.
+                {typeof tgData?.queuedDropCount === 'number' && tgData.queuedDropCount > 0
+                  ? ` (${tgData.queuedDropCount} queued)`
+                  : ''}
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={180}
+                  value={tgDropGapMinutes}
+                  onChange={(e) => setTgDropGapMinutes(Number(e.target.value))}
+                  className="w-24 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-xs text-white"
+                />
+                <span className="text-[11px] text-text-secondary">minutes between drops</span>
+                <button
+                  type="button"
+                  disabled={isSavingDropCfg}
+                  onClick={async () => {
+                    setIsSavingDropCfg(true)
+                    try {
+                      const token = await getFirebaseToken()
+                      const res = await fetch('/api/admin/telegram', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
+                        body: JSON.stringify({
+                          action: 'save_drop_config',
+                          staggerEnabled: tgStaggerEnabled,
+                          dropGapMinutes: tgDropGapMinutes,
+                        }),
+                      })
+                      const json = await res.json()
+                      if (res.ok && json.success) {
+                        addToast({ type: 'success', message: 'Staggered drop timing saved.' })
+                        fetchTelegramStatus()
+                      } else {
+                        addToast({ type: 'error', message: json.message || 'Failed to save timing.' })
+                      }
+                    } finally {
+                      setIsSavingDropCfg(false)
+                    }
+                  }}
+                  className="ml-auto px-3 py-1.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[11px] font-semibold hover:bg-sky-500/30 disabled:opacity-40"
+                >
+                  {isSavingDropCfg ? 'Saving...' : 'Save Timing'}
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-surface-elevated/40 border border-white/[0.04] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-white">Targeted DM Broadcast</span>
+                <div className="flex items-center gap-1">
+                  {(['all', 'free', 'paid'] as const).map((aud) => (
+                    <button
+                      key={aud}
+                      type="button"
+                      onClick={() => setTgBroadcastAudience(aud)}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase border transition-colors ${
+                        tgBroadcastAudience === aud
+                          ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                          : 'bg-white/5 text-text-secondary border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      {aud} ({tgData?.connectedCounts?.[aud] ?? 0})
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <textarea
+                rows={2}
+                value={tgBroadcastText}
+                onChange={(e) => setTgBroadcastText(e.target.value)}
+                placeholder="Write a message to send to the selected Telegram audience (HTML supported)..."
+                className="w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-xs text-white placeholder:text-text-secondary/60"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={isSendingTgBroadcast || !tgBroadcastText.trim()}
+                  onClick={async () => {
+                    setIsSendingTgBroadcast(true)
+                    try {
+                      const token = await getFirebaseToken()
+                      const res = await fetch('/api/admin/telegram', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
+                        body: JSON.stringify({
+                          action: 'send_segment_broadcast',
+                          audience: tgBroadcastAudience,
+                          message: tgBroadcastText.trim(),
+                        }),
+                      })
+                      const json = await res.json()
+                      if (res.ok && json.success) {
+                        addToast({ type: 'success', message: json.message || 'Broadcast sent!' })
+                        setTgBroadcastText('')
+                      } else {
+                        addToast({ type: 'error', message: json.message || 'Broadcast failed.' })
+                      }
+                    } finally {
+                      setIsSendingTgBroadcast(false)
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-sky-500 text-black text-[11px] font-semibold hover:opacity-90 disabled:opacity-40"
+                >
+                  {isSendingTgBroadcast ? 'Sending...' : `Send to ${tgBroadcastAudience.toUpperCase()}`}
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Channel Binding Row */}

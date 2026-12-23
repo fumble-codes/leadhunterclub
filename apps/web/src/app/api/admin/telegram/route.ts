@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin, AuthRequiredError, ForbiddenError } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { sendTelegramMessage, formatTelegramLeadCard } from '@/lib/services/telegram'
+import {
+  sendTelegramMessage,
+  formatTelegramLeadCard,
+  getTelegramDropConfig,
+  saveTelegramDropConfig,
+  processDueTelegramDrops,
+} from '@/lib/services/telegram'
 import {
   getTelegramDripSettings,
   formatDripMessage,
@@ -55,7 +61,21 @@ export async function GET(request: NextRequest) {
       ? tgDetected.value.value
       : []
 
-    const dripSettings = await getTelegramDripSettings()
+    const [dripSettings, dropConfig, dropQueueSetting, connectedUsers] = await Promise.all([
+      getTelegramDripSettings(),
+      getTelegramDropConfig(),
+      db.setting.findUnique({ where: { key: 'telegram_drop_queue' } }).catch(() => null),
+      db.user.findMany({
+        where: { telegram_chat_id: { not: null }, status: { in: ['ACTIVE', 'active'] } },
+        select: { plan: true },
+      }).catch(() => []),
+    ])
+    const queuedDropCount = Array.isArray(dropQueueSetting?.value) ? dropQueueSetting!.value.length : 0
+    const connectedCounts = {
+      all: connectedUsers.length,
+      free: connectedUsers.filter((u) => (u.plan || 'FREE').toUpperCase() === 'FREE').length,
+      paid: connectedUsers.filter((u) => (u.plan || 'FREE').toUpperCase() !== 'FREE').length,
+    }
 
     return NextResponse.json({
       success: true,
@@ -68,6 +88,9 @@ export async function GET(request: NextRequest) {
         detectedChats,
         alertTemplate: templateVal.template || DEFAULT_TELEGRAM_COMMUNITY_TEMPLATE,
         dripSettings,
+        dropConfig,
+        queuedDropCount,
+        connectedCounts,
       },
     })
   } catch (error: unknown) {
@@ -84,6 +107,55 @@ export async function POST(request: NextRequest) {
     await requireAdmin(request)
     const body = await request.json().catch(() => ({}))
     const { action } = body
+
+    if (action === 'save_drop_config') {
+      const saved = await saveTelegramDropConfig({
+        staggerEnabled: body.staggerEnabled,
+        dropGapMinutes: body.dropGapMinutes,
+      })
+      return NextResponse.json({ success: true, data: saved, message: 'Staggered drop timing saved!' })
+    }
+
+    if (action === 'process_due_drops') {
+      const result = await processDueTelegramDrops()
+      return NextResponse.json({ success: true, data: result })
+    }
+
+    if (action === 'send_segment_broadcast') {
+      const audience = body.audience === 'free' || body.audience === 'paid' ? body.audience : 'all'
+      const message = String(body.message || '').trim()
+      if (!message) {
+        return NextResponse.json({ code: 'BAD_REQUEST', message: 'Message text cannot be empty' }, { status: 400 })
+      }
+
+      const users = await db.user.findMany({
+        where: {
+          status: { in: ['ACTIVE', 'active'] },
+          telegram_chat_id: { not: null },
+          ...(audience === 'free'
+            ? { plan: { in: ['FREE', 'free'] } }
+            : audience === 'paid'
+              ? { plan: { notIn: ['FREE', 'free'] } }
+              : {}),
+        },
+        select: { id: true, telegram_chat_id: true },
+      })
+
+      let sent = 0
+      let failed = 0
+      for (const u of users) {
+        if (!u.telegram_chat_id) continue
+        const r = await sendTelegramMessage(u.telegram_chat_id, message)
+        if (r.success) sent++
+        else failed++
+      }
+
+      return NextResponse.json({
+        success: true,
+        data: { audience, targeted: users.length, sent, failed },
+        message: `Broadcast sent to ${sent}/${users.length} ${audience} Telegram user(s).`,
+      })
+    }
 
     if (action === 'save_channel') {
       const channelId = (body.channelId || '').trim()
