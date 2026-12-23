@@ -145,14 +145,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // If it's a top-up pack, resolve the dynamic tokens from refill_packs_config in the DB
+    let matchedPackPrice: number | undefined
+    // If it's a top-up pack, resolve the dynamic tokens & price from refill_packs_config in the DB
     if (packId) {
       try {
         const refillSetting = await db.setting.findUnique({ where: { key: 'refill_packs_config' } })
         if (refillSetting?.value && Array.isArray(refillSetting.value)) {
           const matchedPack = (refillSetting.value as any[]).find((p: any) => p.id === packId)
-          if (matchedPack && typeof matchedPack.tokens === 'number') {
-            tokensToCredit = matchedPack.tokens
+          if (matchedPack) {
+            if (typeof matchedPack.tokens === 'number') {
+              tokensToCredit = matchedPack.tokens
+            }
+            if (typeof matchedPack.price === 'number') {
+              matchedPackPrice = matchedPack.price
+            }
           }
         }
       } catch (err) {
@@ -260,6 +266,8 @@ export async function POST(request: NextRequest) {
             ? 2499
             : planId === 'FREELANCER'
             ? 999
+            : typeof matchedPackPrice === 'number'
+            ? matchedPackPrice
             : typeof body.amount === 'number'
             ? body.amount
             : 0,
