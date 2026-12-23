@@ -1109,6 +1109,20 @@ export default function SavedLeadsPage() {
                               </span>
                             </button>
                           )}
+                          {!lead.id.startsWith('mock') && !lead.id.startsWith('hero') && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setDisputeLeadId(lead.id)
+                              }}
+                              title="Report issue / request credit refund"
+                              aria-label="Report issue"
+                              className="inline-flex items-center justify-center min-h-[44px] w-[44px] rounded-lg border border-amber-500/25 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/40 transition-all shrink-0"
+                            >
+                              <ExclamationTriangleIcon className="w-4 h-4 shrink-0" />
+                            </button>
+                          )}
                           <div className="relative inline-block text-left" onClick={(e) => e.stopPropagation()}>
                             {(() => {
                               const currentAction = statusActionConfig[lead.status] || {
