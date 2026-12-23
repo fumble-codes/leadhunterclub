@@ -334,19 +334,23 @@ async function handleStartCommand(chatId: number | string, tgUsername: string | 
       },
     )
 
-    // New member Telegram onboarding guide
-    await sendTelegramMessage(
-      chatId,
-      `<b>Quick Start Guide (3 Steps)</b>\n\n1. <b>Browse &amp; Filter:</b> Open /leads and filter by your exact niche.\n2. <b>Save &amp; Unlock:</b> Read the AI brief first, then spend credits only on strong-fit clients.\n3. <b>Get Free Pitch Reviews:</b> Whenever we check in, tap <i>Not Getting Reply</i> and send a screenshot here for direct feedback.\n\nTip: Upload screenshots of positive client replies on /rewards for bonus credits.`,
-      {
-        reply_markup: {
-          inline_keyboard: [
-            [{ text: 'Browse Live Leads ↗', url: `${APP_URL}/leads` }],
-            [{ text: 'Milestone Rewards ↗', url: `${APP_URL}/rewards` }],
-          ],
+    // Only send the New Member Quick Start Guide if the account was created within the last 3 days
+    const accountAgeMs = Date.now() - new Date(targetUser.createdAt).getTime()
+    const isNewMember = accountAgeMs <= 3 * 24 * 60 * 60 * 1000
+    if (isNewMember) {
+      await sendTelegramMessage(
+        chatId,
+        `<b>Quick Start Guide (3 Steps)</b>\n\n1. <b>Browse &amp; Filter:</b> Open /leads and filter by your exact niche.\n2. <b>Save &amp; Unlock:</b> Read the AI brief first, then spend credits only on strong-fit clients.\n3. <b>Get Free Pitch Reviews:</b> Whenever we check in, tap <i>Not Getting Reply</i> and send a screenshot here for direct feedback.\n\nTip: Upload screenshots of positive client replies on /rewards for bonus credits.`,
+        {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: 'Browse Live Leads ↗', url: `${APP_URL}/leads` }],
+              [{ text: 'Milestone Rewards ↗', url: `${APP_URL}/rewards` }],
+            ],
+          },
         },
-      },
-    )
+      )
+    }
     return
   }
 
