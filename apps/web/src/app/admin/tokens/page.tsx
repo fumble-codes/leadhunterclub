@@ -57,6 +57,7 @@ export default function AdminTokensPage() {
   const [activeEngineTab, setActiveEngineTab] = useState<EngineTab>('apify')
 
   const [tokens, setTokens] = useState<ApifyKey[]>([])
+  const [revokedLog, setRevokedLog] = useState<Array<{ label: string; revokedAt: string }>>([])
   const [loading, setLoading] = useState(true)
   const [newKey, setNewKey] = useState('')
   const [newLabel, setNewLabel] = useState('')
@@ -129,6 +130,12 @@ export default function AdminTokensPage() {
       list.sort((a: any, b: any) => Number(Boolean(b.is_active)) - Number(Boolean(a.is_active)))
       setTokens(list)
       setSelectedIds([])
+      fetch('/api/admin/apify-keys/revoked-log', { headers: { Authorization: `Bearer ${token}` } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((rj) => {
+          if (Array.isArray(rj?.data)) setRevokedLog(rj.data)
+        })
+        .catch(() => {})
     } catch (e) { console.error(e) }
     finally { setLoading(false) }
   }, [])
@@ -698,6 +705,32 @@ export default function AdminTokensPage() {
 
   return (
     <div>
+      {revokedLog.length > 0 && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
+          <span>
+            Revoked &amp; auto-deleted tokens:{' '}
+            <strong className="font-semibold text-white">
+              {revokedLog.map((r) => r.label).join(', ')}
+            </strong>{' '}
+            (remaining tokens renumbered sequentially).
+          </span>
+          <button
+            type="button"
+            onClick={async () => {
+              const token = await getFirebaseToken()
+              if (!token) return
+              await fetch('/api/admin/apify-keys/revoked-log', {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token}` },
+              }).catch(() => {})
+              setRevokedLog([])
+            }}
+            className="shrink-0 rounded-lg border border-red-400/30 px-2.5 py-1 text-[11px] font-medium hover:bg-red-500/20"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 mb-8">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-text-primary tracking-tight">API Keys & Tokens</h1>
