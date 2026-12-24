@@ -74,6 +74,7 @@ export default function AutopilotPage() {
   const [forbidden, setForbidden] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [expandedLeadId, setExpandedLeadId] = useState<string | null>(null)
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null)
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({})
 
   const loadAll = useCallback(async () => {
@@ -162,6 +163,26 @@ export default function AutopilotPage() {
     if (res.ok) {
       setNotice('Draft approved and queued.')
       loadAll()
+    }
+  }
+
+  async function regenerateDraft(message: OutreachMessage) {
+    setRegeneratingId(message.id)
+    setNotice(null)
+    try {
+      const res = await fetch(`/api/autopilot/messages/${message.id}/regenerate`, {
+        method: 'POST',
+      })
+      const json = await res.json()
+      if (res.ok && json.data) {
+        setDraftEdits((prev) => ({ ...prev, [message.id]: json.data.body }))
+        setNotice('Draft regenerated via Playbook AI.')
+        loadAll()
+      } else {
+        setNotice(json.error || 'Could not regenerate draft.')
+      }
+    } finally {
+      setRegeneratingId(null)
     }
   }
 
@@ -543,7 +564,19 @@ export default function AutopilotPage() {
                       onChange={(e) => setDraftEdits({ ...draftEdits, [latestDraft.id]: e.target.value })}
                       className="w-full rounded-lg border border-white/10 bg-[#111417] p-3 text-xs text-text-primary leading-relaxed"
                     />
-                    <div className="flex justify-end">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={regeneratingId === latestDraft.id}
+                        onClick={() => regenerateDraft(latestDraft)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-white/10 text-text-secondary hover:bg-white/5 disabled:opacity-50"
+                      >
+                        <ArrowPathIcon
+                          className={`w-3.5 h-3.5 ${regeneratingId === latestDraft.id ? 'animate-spin' : ''}`}
+                          strokeWidth={1.6}
+                        />
+                        {regeneratingId === latestDraft.id ? 'Regenerating...' : 'Regenerate'}
+                      </button>
                       <button
                         onClick={() => approveDraft(latestDraft)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-accent-mint text-black hover:opacity-90"
