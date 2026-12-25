@@ -4,6 +4,7 @@ import { oracleDb } from '@/lib/oracle-db'
 import { getPlanCredits } from '@/lib/config/plans'
 import { creditService } from '@/lib/services/credits'
 import { emailService } from '@/lib/services/email'
+import type { RenewalStage } from '@/lib/email-templates'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
         },
       },
       include: {
-        user: { select: { id: true, plan: true, razorpayCurrentPeriodEnd: true } },
+        user: { select: { id: true, name: true, email: true, plan: true, razorpayCurrentPeriodEnd: true } },
       },
     })
 
@@ -134,14 +135,14 @@ export async function GET(request: NextRequest) {
       freeRefreshedCount++
     }
 
-    // 3. Scan for active paid subscriptions renewing in the next 3 days to send Renewal Notice (Flow 4)
-    const threeDaysFromNow = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000)
-    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
+    // 3. Multi-stage Pre-Renewal & Day-0 Downgrade Reminders (-7, -3, -2, -1, 0)
+    const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+    const twentyDaysAgo = new Date(now.getTime() - 20 * 24 * 60 * 60 * 1000)
     let renewalNoticesSent = 0
 
     const upcomingRenewals = await db.creditAccount.findMany({
       where: {
-        renewalDate: { gte: now, lte: threeDaysFromNow },
+        renewalDate: { gte: now, lte: sevenDaysFromNow },
         user: { plan: { not: 'FREE' } },
       },
       include: {
@@ -150,35 +151,112 @@ export async function GET(request: NextRequest) {
     })
 
     for (const item of upcomingRenewals) {
-      if (item.user?.email && item.renewalDate) {
-        const recentReminder = await db.emailLog.findFirst({
-          where: {
-            to: item.user.email,
-            type: 'renewal_reminder',
-            sentAt: { gte: sevenDaysAgo },
-          },
+      if (!item.user?.email || !item.renewalDate) continue
+
+      const msRemaining = item.renewalDate.getTime() - now.getTime()
+      const daysRemaining = Math.ceil(msRemaining / (24 * 60 * 60 * 1000))
+
+      let stage: RenewalStage | null = null
+      if (daysRemaining === 7) stage = -7
+      else if (daysRemaining === 3) stage = -3
+      else if (daysRemaining === 2) stage = -2
+      else if (daysRemaining === 1) stage = -1
+      else if (daysRemaining <= 0) stage = 0
+
+      if (stage === null) continue
+
+      const logType = stage === -3 ? 'renewal_reminder' : `renewal_stage_${stage}`
+      const alreadySent = await db.emailLog.findFirst({
+        where: {
+          to: item.user.email,
+          type: logType,
+          sentAt: { gte: twentyDaysAgo },
+        },
+      })
+
+      if (!alreadySent) {
+        const formattedDate = item.renewalDate.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        })
+        const downgradeTime = item.renewalDate.toLocaleTimeString('en-IN', {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'Asia/Kolkata',
+        }) + ' IST'
+
+        await emailService
+          .sendRenewalLifecycleNotice(
+            { name: item.user.name || '', email: item.user.email },
+            stage,
+            item.user.plan,
+            formattedDate,
+            downgradeTime,
+          )
+          .catch((err) => console.warn(`[Cron] Renewal stage ${stage} failed:`, err))
+        renewalNoticesSent++
+      }
+    }
+
+    // 3b. Post-Downgrade Win-Back Emails (+1, +2, +3, +7 days after PLAN_DOWNGRADED)
+    const eightDaysAgo = new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000)
+    const recentDowngrades = await db.auditLog.findMany({
+      where: {
+        action: 'PLAN_DOWNGRADED',
+        createdAt: { gte: eightDaysAgo },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+
+    const seenDowngradedUsers = new Set<string>()
+    for (const log of recentDowngrades) {
+      if (!log.userId || seenDowngradedUsers.has(log.userId)) continue
+      seenDowngradedUsers.add(log.userId)
+
+      const daysSince = Math.floor((now.getTime() - log.createdAt.getTime()) / (24 * 60 * 60 * 1000))
+      let postStage: RenewalStage | null = null
+      if (daysSince === 1) postStage = 1
+      else if (daysSince === 2) postStage = 2
+      else if (daysSince === 3) postStage = 3
+      else if (daysSince === 7) postStage = 7
+
+      if (postStage === null) continue
+
+      const downgradedUser = await db.user.findUnique({
+        where: { id: log.userId },
+        select: { name: true, email: true, plan: true },
+      })
+      if (!downgradedUser?.email || downgradedUser.plan !== 'FREE') continue
+
+      const logType = `renewal_stage_${postStage}`
+      const alreadySent = await db.emailLog.findFirst({
+        where: {
+          to: downgradedUser.email,
+          type: logType,
+          sentAt: { gte: twentyDaysAgo },
+        },
+      })
+
+      if (!alreadySent) {
+        const prevPlan = (log.details as Record<string, unknown> | null)?.previousPlan
+        const planName = typeof prevPlan === 'string' && prevPlan !== 'FREE' ? prevPlan : 'FREELANCER'
+        const formattedDate = log.createdAt.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
         })
 
-        if (!recentReminder) {
-          const daysRemaining = Math.max(
-            1,
-            Math.ceil((item.renewalDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)),
+        await emailService
+          .sendRenewalLifecycleNotice(
+            { name: downgradedUser.name || '', email: downgradedUser.email },
+            postStage,
+            planName,
+            formattedDate,
           )
-          const formattedDate = item.renewalDate.toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })
-          await emailService
-            .sendRenewalNotice(
-              { name: item.user.name || '', email: item.user.email },
-              daysRemaining,
-              item.user.plan,
-              formattedDate,
-            )
-            .catch((err) => console.warn('[Cron] Renewal notice failed:', err))
-          renewalNoticesSent++
-        }
+          .catch((err) => console.warn(`[Cron] Post-downgrade stage +${postStage} failed:`, err))
+        renewalNoticesSent++
       }
     }
 

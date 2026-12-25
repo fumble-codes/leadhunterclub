@@ -464,6 +464,181 @@ The Lead Hunter Club Team`,
   })
 }
 
+export type RenewalStage = -7 | -3 | -2 | -1 | 0 | 1 | 2 | 3 | 7
+
+const RENEWAL_STAGE_TEMPLATES: Record<
+  RenewalStage,
+  {
+    templateId: string
+    subject: string
+    body: string
+    ctaText: string
+    ctaPath: string
+  }
+> = {
+  [-7]: {
+    templateId: 'tpl-auto-renewal-day-minus-7',
+    subject: 'Heads up: Your Lead Hunter {{plan}} plan expires in 7 days',
+    body: `Hi {{name}},
+
+Quick heads-up: your {{plan}} subscription ends in 7 days (on {{renewalDate}}).
+
+Renew before {{renewalDate}} to keep your 1,000 monthly credits and 15-day rollover active without interruption.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'Manage Account & Billing',
+    ctaPath: '/settings',
+  },
+  [-3]: {
+    templateId: 'tpl-auto-renewal-reminder',
+    subject: 'Your Lead Hunter {{plan}} subscription expires in 3 days',
+    body: `Hi {{name}},
+
+This is a quick reminder that your {{plan}} subscription is scheduled to end in 3 days (on {{renewalDate}}).
+
+Your unused monthly credits roll over for 15 days after renewal, giving you time to put them to work.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'Manage Account & Billing',
+    ctaPath: '/settings',
+  },
+  [-2]: {
+    templateId: 'tpl-auto-renewal-day-minus-2',
+    subject: '2 days left on your Lead Hunter {{plan}} plan',
+    body: `Hi {{name}},
+
+Your {{plan}} plan expires in 2 days (on {{renewalDate}}).
+
+If you don't renew, your account will automatically move back to the Free plan (50 credits/month) and you'll lose Pro credit capacity.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'Renew {{plan}} Now',
+    ctaPath: '/pricing',
+  },
+  [-1]: {
+    templateId: 'tpl-auto-renewal-day-minus-1',
+    subject: 'Final reminder: Your {{plan}} plan expires tomorrow',
+    body: `Hi {{name}},
+
+Your Lead Hunter {{plan}} subscription expires tomorrow ({{renewalDate}}).
+
+Renew today to keep uninterrupted access to high-intent leads and your full monthly credit allowance.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'Keep {{plan}} Active',
+    ctaPath: '/pricing',
+  },
+  [0]: {
+    templateId: 'tpl-auto-renewal-day-0',
+    subject: 'Action needed: Your {{plan}} account downgrades today at {{downgradeTime}}',
+    body: `Hi {{name}},
+
+Your {{plan}} billing period ends today. Unless renewed, your account will automatically downgrade to the Free plan today at {{downgradeTime}}.
+
+Renew before {{downgradeTime}} to keep your {{plan}} status and credit allowance.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'Renew Before {{downgradeTime}}',
+    ctaPath: '/pricing',
+  },
+  [1]: {
+    templateId: 'tpl-auto-downgrade-day-plus-1',
+    subject: 'Your Lead Hunter account has been downgraded to Free',
+    body: `Hi {{name}},
+
+Your {{plan}} subscription ended yesterday, so your account has been moved to the Free plan (50 credits/month).
+
+Ready to jump back in? You can reactivate {{plan}} anytime in 10 seconds.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'Reactivate {{plan}}',
+    ctaPath: '/pricing',
+  },
+  [2]: {
+    templateId: 'tpl-auto-downgrade-day-plus-2',
+    subject: 'Verified leads are waiting — reactivate your {{plan}} plan',
+    body: `Hi {{name}},
+
+Since moving to the Free plan, you're capped at 50 credits/month instead of 1,000.
+
+New verified buyer leads are dropping daily. Reactivate {{plan}} to unlock full lead volume again.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'Upgrade Back to {{plan}}',
+    ctaPath: '/pricing',
+  },
+  [3]: {
+    templateId: 'tpl-auto-downgrade-day-plus-3',
+    subject: "Don't miss this week's client leads on Lead Hunter",
+    body: `Hi {{name}},
+
+It's been 3 days since your {{plan}} plan ended. Active hunters are claiming fresh buyer leads right now with 1,000 monthly credits + 15-day rollover.
+
+Come back anytime with one click.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'See Plans & Reactivate',
+    ctaPath: '/pricing',
+  },
+  [7]: {
+    templateId: 'tpl-auto-downgrade-day-plus-7',
+    subject: 'We miss you at Lead Hunter Club — ready to hunt again?',
+    body: `Hi {{name}},
+
+It's been a week since your {{plan}} plan moved to Free.
+
+Whenever you're ready to scale outreach again, your account is waiting with fresh verified leads every day.
+
+Best,
+The Lead Hunter Club Team`,
+    ctaText: 'Reactivate {{plan}}',
+    ctaPath: '/pricing',
+  },
+}
+
+export async function renderRenewalLifecycleEmail(
+  stage: RenewalStage,
+  data: {
+    name?: string
+    plan: string
+    renewalDate: string
+    downgradeTime?: string
+    appUrl: string
+  },
+) {
+  const tpl = RENEWAL_STAGE_TEMPLATES[stage]
+  const downgradeTime = data.downgradeTime || '11:59 PM IST'
+  const ctaText = tpl.ctaText
+    .replace(/\{\{plan\}\}/g, data.plan)
+    .replace(/\{\{downgradeTime\}\}/g, downgradeTime)
+
+  return resolveDynamicTemplate({
+    templateId: tpl.templateId,
+    fallbackSubject: tpl.subject,
+    fallbackBody: tpl.body,
+    variables: {
+      name: data.name || 'Hunter',
+      plan: data.plan,
+      daysRemaining: Math.max(0, -stage),
+      renewalDate: data.renewalDate,
+      downgradeTime,
+      appUrl: data.appUrl,
+    },
+    cta: {
+      text: ctaText,
+      url: `${data.appUrl}${tpl.ctaPath}`,
+    },
+  })
+}
+
 // 9. Email Verification Link
 export async function renderEmailVerification(data: EmailVerificationData) {
   return resolveDynamicTemplate({

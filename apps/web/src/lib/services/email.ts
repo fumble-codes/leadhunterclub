@@ -12,6 +12,8 @@ import {
   renderEmailVerification,
   renderLowCreditsNudge,
   renderRenewalReminder,
+  renderRenewalLifecycleEmail,
+  type RenewalStage,
   renderBroadcastAnnouncement,
   renderPlanChange,
   renderCreditTopup,
@@ -340,6 +342,29 @@ export const emailService = {
       appUrl: APP_URL,
     })
     return send('renewal_reminder', user.email, subject, text, { html })
+  },
+
+  // Flow 4b: Multi-stage Renewal & Post-Downgrade Lifecycle Notices (-7, -3, -2, -1, 0, +1, +2, +3, +7)
+  async sendRenewalLifecycleNotice(
+    user: { name?: string; email: string },
+    stage: RenewalStage,
+    plan: string,
+    renewalDate: string,
+    downgradeTime?: string,
+  ) {
+    const logType = stage === -3 ? 'renewal_reminder' : `renewal_stage_${stage}`
+    if (!(await isEmailAutomationEnabled('renewal_reminders_enabled'))) {
+      await logEmail(logType, user.email, `Renewal Stage ${stage}`, 'SKIPPED', 'Email automation disabled by admin.')
+      return { id: 'skipped', success: true, provider: 'mock' }
+    }
+    const { subject, text, html } = await renderRenewalLifecycleEmail(stage, {
+      name: user.name || '',
+      plan,
+      renewalDate,
+      downgradeTime,
+      appUrl: APP_URL,
+    })
+    return send(logType, user.email, subject, text, { html })
   },
 
   // Flow 5: Plan Upgrade / Downgrade Notification
