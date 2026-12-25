@@ -8,6 +8,7 @@ import {
   InactiveUserError,
 } from '@/lib/auth'
 import { emailService } from '@/lib/services/email'
+import { validateImageFileToDataUrl } from '@/lib/image-validation'
 
 export const dynamic = 'force-dynamic'
 
@@ -99,22 +100,15 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         )
       }
-      const ALLOWED_MIME = ['image/png', 'image/jpeg', 'image/webp']
       for (const file of files) {
-        if (!ALLOWED_MIME.includes(file.type)) {
+        const checked = await validateImageFileToDataUrl(file, 3 * 1024 * 1024)
+        if (!checked.ok) {
           return NextResponse.json(
-            { code: 'VALIDATION_ERROR', message: 'Screenshots must be PNG, JPEG or WebP' },
+            { code: 'VALIDATION_ERROR', message: checked.error },
             { status: 400 },
           )
         }
-        if (file.size > 3 * 1024 * 1024) {
-          return NextResponse.json(
-            { code: 'VALIDATION_ERROR', message: 'Each screenshot must be under 3MB' },
-            { status: 400 },
-          )
-        }
-        const buffer = Buffer.from(await file.arrayBuffer())
-        screenshots.push(`data:${file.type};base64,${buffer.toString('base64')}`)
+        screenshots.push(checked.dataUrl)
       }
     } else {
       body = await request.json()

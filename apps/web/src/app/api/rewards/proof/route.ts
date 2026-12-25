@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, AuthRequiredError } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { validateImageFileToDataUrl, validateBase64ImageDataUrl } from '@/lib/image-validation'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,24 +57,23 @@ export async function POST(request: NextRequest) {
       const file = formData.get('file') as File | null
 
       if (file && file.size > 0) {
-        // Enforce 10MB limit on server
-        if (file.size > 10 * 1024 * 1024) {
-          return NextResponse.json(
-            { success: false, message: 'Image size must be under 10MB' },
-            { status: 400 },
-          )
+        const checked = await validateImageFileToDataUrl(file, 5 * 1024 * 1024)
+        if (!checked.ok) {
+          return NextResponse.json({ success: false, message: checked.error }, { status: 400 })
         }
-
-        const bytes = await file.arrayBuffer()
-        const buffer = Buffer.from(bytes)
-        const mimeType = file.type || 'image/jpeg'
-        imageUrl = `data:${mimeType};base64,${buffer.toString('base64')}`
+        imageUrl = checked.dataUrl
       }
     } else {
       const body = await request.json().catch(() => ({}))
       type = body.type || null
       note = body.note || null
-      imageUrl = body.imageUrl || null
+      if (typeof body.imageUrl === 'string' && body.imageUrl.trim()) {
+        const checked = validateBase64ImageDataUrl(body.imageUrl, 5 * 1024 * 1024)
+        if (!checked.ok) {
+          return NextResponse.json({ success: false, message: checked.error }, { status: 400 })
+        }
+        imageUrl = checked.dataUrl
+      }
     }
 
     if (!type || !VALID_TYPES.includes(type)) {
