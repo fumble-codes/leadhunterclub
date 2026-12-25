@@ -178,6 +178,118 @@ Best,
 The Lead Hunter Club Team`,
   },
   {
+    id: 'tpl-auto-renewal-day-minus-7',
+    name: '[Automated] 7-Day Subscription Renewal Heads-Up',
+    subject: 'Heads up: Your Lead Hunter {{plan}} plan expires in 7 days',
+    category: 'automated',
+    body: `Hi {{name}},
+
+Quick heads-up: your {{plan}} subscription ends in 7 days (on {{renewalDate}}).
+
+Renew before {{renewalDate}} to keep your 1,000 monthly credits and 15-day rollover active without interruption.
+
+Best,
+The Lead Hunter Club Team`,
+  },
+  {
+    id: 'tpl-auto-renewal-day-minus-2',
+    name: '[Automated] 2-Day Subscription Renewal Reminder',
+    subject: '2 days left on your Lead Hunter {{plan}} plan',
+    category: 'automated',
+    body: `Hi {{name}},
+
+Your {{plan}} plan expires in 2 days (on {{renewalDate}}).
+
+If you don't renew, your account will automatically move back to the Free plan (50 credits/month) and you'll lose Pro credit capacity.
+
+Best,
+The Lead Hunter Club Team`,
+  },
+  {
+    id: 'tpl-auto-renewal-day-minus-1',
+    name: '[Automated] 1-Day Final Renewal Reminder',
+    subject: 'Final reminder: Your {{plan}} plan expires tomorrow',
+    category: 'automated',
+    body: `Hi {{name}},
+
+Your Lead Hunter {{plan}} subscription expires tomorrow ({{renewalDate}}).
+
+Renew today to keep uninterrupted access to high-intent leads and your full monthly credit allowance.
+
+Best,
+The Lead Hunter Club Team`,
+  },
+  {
+    id: 'tpl-auto-renewal-day-0',
+    name: '[Automated] Day-0 Downgrade Time Warning',
+    subject: 'Action needed: Your {{plan}} account downgrades today at {{downgradeTime}}',
+    category: 'automated',
+    body: `Hi {{name}},
+
+Your {{plan}} billing period ends today. Unless renewed, your account will automatically downgrade to the Free plan today at {{downgradeTime}}.
+
+Renew before {{downgradeTime}} to keep your {{plan}} status and credit allowance.
+
+Best,
+The Lead Hunter Club Team`,
+  },
+  {
+    id: 'tpl-auto-downgrade-day-plus-1',
+    name: '[Automated] Post-Downgrade Day +1 Notice',
+    subject: 'Your Lead Hunter account has been downgraded to Free',
+    category: 'automated',
+    body: `Hi {{name}},
+
+Your {{plan}} subscription ended yesterday, so your account has been moved to the Free plan (50 credits/month).
+
+Ready to jump back in? You can reactivate {{plan}} anytime in 10 seconds.
+
+Best,
+The Lead Hunter Club Team`,
+  },
+  {
+    id: 'tpl-auto-downgrade-day-plus-2',
+    name: '[Automated] Post-Downgrade Day +2 Win-Back',
+    subject: 'Verified leads are waiting — reactivate your {{plan}} plan',
+    category: 'automated',
+    body: `Hi {{name}},
+
+Since moving to the Free plan, you're capped at 50 credits/month instead of 1,000.
+
+New verified buyer leads are dropping daily. Reactivate {{plan}} to unlock full lead volume again.
+
+Best,
+The Lead Hunter Club Team`,
+  },
+  {
+    id: 'tpl-auto-downgrade-day-plus-3',
+    name: '[Automated] Post-Downgrade Day +3 Win-Back',
+    subject: "Don't miss this week's client leads on Lead Hunter",
+    category: 'automated',
+    body: `Hi {{name}},
+
+It's been 3 days since your {{plan}} plan ended. Active hunters are claiming fresh buyer leads right now with 1,000 monthly credits + 15-day rollover.
+
+Come back anytime with one click.
+
+Best,
+The Lead Hunter Club Team`,
+  },
+  {
+    id: 'tpl-auto-downgrade-day-plus-7',
+    name: '[Automated] Post-Downgrade Day +7 Win-Back',
+    subject: 'We miss you at Lead Hunter Club — ready to hunt again?',
+    category: 'automated',
+    body: `Hi {{name}},
+
+It's been a week since your {{plan}} plan moved to Free.
+
+Whenever you're ready to scale outreach again, your account is waiting with fresh verified leads every day.
+
+Best,
+The Lead Hunter Club Team`,
+  },
+  {
     id: 'tpl-auto-application-received',
     name: '📝 When Onboarding / Application is Submitted',
     subject: 'We received your Lead Hunter Club application 📋',
