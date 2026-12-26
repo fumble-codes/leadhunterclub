@@ -94,19 +94,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // 2. Check Idempotency: Prevent crediting the same payment ID twice
+    // 2. Acquire transaction-scoped advisory lock on paymentId to prevent parallel double-credit race
     const paymentId = razorpay_payment_id || razorpay_order_id
-    const existingTx = await db.auditLog.findFirst({
-      where: { action: 'PAYMENT_CREDITED', targetId: paymentId },
-    })
-    if (existingTx) {
-      return NextResponse.json(
-        { success: true, message: 'Payment already verified and credited' },
-        { status: 200 }
-      )
-    }
-
-    // 3. Resolve pack / plan info
     let packId = body.pack
     let planId = body.plan
     let tokensToCredit = body.tokens ? Number(body.tokens) : undefined
@@ -167,6 +156,7 @@ export async function POST(request: NextRequest) {
     }
 
     let resultData: any = {}
+    let pendingEmail: (() => void) | null = null
 
     // Fetch user profile for email notifications
     const userProfile = await db.user.findUnique({
@@ -174,108 +164,140 @@ export async function POST(request: NextRequest) {
       select: { name: true, email: true, plan: true },
     })
 
-    // 4. Credit Tokens or Assign Plan
-    if (typeof tokensToCredit === 'number' && tokensToCredit > 0) {
-      await creditService.grantBonus(authUser.uid, tokensToCredit, 'razorpay_topup')
-      resultData = { added: tokensToCredit, pack: packId }
+    const txOutcome = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${paymentId}))`
 
-      if (userProfile?.email) {
-        emailService
-          .sendCreditTopup(
-            { name: userProfile.name || '', email: userProfile.email },
-            tokensToCredit,
-          )
-          .catch((err) => console.warn('[Razorpay Verify] Topup email failed:', err))
-      }
-    } else if (planId && !String(planId).startsWith('topup_')) {
-      const normalizedPlan = String(planId).toUpperCase()
-      const appPlan =
-        normalizedPlan === 'PAID' || normalizedPlan === 'FREELANCER'
-          ? 'FREELANCER'
-          : normalizedPlan === 'ENTERPRISE' || normalizedPlan === 'AGENCY'
-          ? 'AGENCY'
-          : normalizedPlan
-
-      const oldPlan = userProfile?.plan || 'FREE'
-      const assigned = await creditService.assignPlan(authUser.uid, appPlan)
-      resultData = { plan: appPlan }
-
-      if (razorpay_subscription_id) {
-        await db.user.update({
-          where: { id: authUser.uid },
-          data: { razorpaySubscriptionId: razorpay_subscription_id },
-        })
+      const existingTx = await tx.auditLog.findFirst({
+        where: { action: 'PAYMENT_CREDITED', targetId: paymentId },
+      })
+      if (existingTx) {
+        return { alreadyProcessed: true }
       }
 
-      if (userProfile?.email) {
-        const planWeights: Record<string, number> = {
-          FREE: 0,
-          FREELANCER: 1,
-          PAID: 1,
-          AGENCY: 2,
-          ENTERPRISE: 2,
+      // 4. Credit Tokens or Assign Plan
+      if (typeof tokensToCredit === 'number' && tokensToCredit > 0) {
+        await creditService.grantBonus(authUser.uid, tokensToCredit, 'razorpay_topup')
+        resultData = { added: tokensToCredit, pack: packId }
+
+        if (userProfile?.email) {
+          const creditsAdded = tokensToCredit
+          pendingEmail = () => {
+            emailService
+              .sendCreditTopup(
+                { name: userProfile.name || '', email: userProfile.email! },
+                creditsAdded,
+              )
+              .catch((err) => console.warn('[Razorpay Verify] Topup email failed:', err))
+          }
         }
-        const actionType =
-          (planWeights[appPlan] ?? 1) > (planWeights[oldPlan] ?? 0)
-            ? 'upgrade'
-            : (planWeights[appPlan] ?? 1) < (planWeights[oldPlan] ?? 0)
-            ? 'downgrade'
-            : 'change'
+      } else if (planId && !String(planId).startsWith('topup_')) {
+        const normalizedPlan = String(planId).toUpperCase()
+        const appPlan =
+          normalizedPlan === 'PAID' || normalizedPlan === 'FREELANCER'
+            ? 'FREELANCER'
+            : normalizedPlan === 'ENTERPRISE' || normalizedPlan === 'AGENCY'
+            ? 'AGENCY'
+            : normalizedPlan
 
-        emailService
-          .sendPlanChange(
-            { name: userProfile.name || '', email: userProfile.email },
-            appPlan,
-            assigned.subscriptionBalance,
-            actionType,
-            oldPlan,
-          )
-          .catch((err) => console.warn('[Razorpay Verify] Plan change email failed:', err))
-      }
-    } else if (body.added && typeof body.added === 'number') {
-      await creditService.grantBonus(authUser.uid, body.added, 'razorpay_topup')
-      resultData = { added: body.added }
+        const oldPlan = userProfile?.plan || 'FREE'
+        const assigned = await creditService.assignPlan(authUser.uid, appPlan)
+        resultData = { plan: appPlan }
 
-      if (userProfile?.email) {
-        emailService
-          .sendCreditTopup(
-            { name: userProfile.name || '', email: userProfile.email },
-            body.added,
-          )
-          .catch((err) => console.warn('[Razorpay Verify] Topup email failed:', err))
+        if (razorpay_subscription_id) {
+          await tx.user.update({
+            where: { id: authUser.uid },
+            data: { razorpaySubscriptionId: razorpay_subscription_id },
+          })
+        }
+
+        if (userProfile?.email) {
+          const planWeights: Record<string, number> = {
+            FREE: 0,
+            FREELANCER: 1,
+            PAID: 1,
+            AGENCY: 2,
+            ENTERPRISE: 2,
+          }
+          const actionType =
+            (planWeights[appPlan] ?? 1) > (planWeights[oldPlan] ?? 0)
+              ? 'upgrade'
+              : (planWeights[appPlan] ?? 1) < (planWeights[oldPlan] ?? 0)
+              ? 'downgrade'
+              : 'change'
+
+          pendingEmail = () => {
+            emailService
+              .sendPlanChange(
+                { name: userProfile.name || '', email: userProfile.email! },
+                appPlan,
+                assigned.subscriptionBalance,
+                actionType,
+                oldPlan,
+              )
+              .catch((err) => console.warn('[Razorpay Verify] Plan change email failed:', err))
+          }
+        }
+      } else if (body.added && typeof body.added === 'number') {
+        await creditService.grantBonus(authUser.uid, body.added, 'razorpay_topup')
+        resultData = { added: body.added }
+
+        if (userProfile?.email) {
+          const addedCount = body.added
+          pendingEmail = () => {
+            emailService
+              .sendCreditTopup(
+                { name: userProfile.name || '', email: userProfile.email! },
+                addedCount,
+              )
+              .catch((err) => console.warn('[Razorpay Verify] Topup email failed:', err))
+          }
+        }
       }
+
+      // 5. Record in Audit Log inside the locked transaction for replay prevention
+      await tx.auditLog.create({
+        data: {
+          userId: authUser.uid,
+          adminId: authUser.uid,
+          action: 'PAYMENT_CREDITED',
+          targetType: 'RAZORPAY_PAYMENT',
+          targetId: paymentId,
+          details: {
+            orderId: razorpay_order_id,
+            paymentId: razorpay_payment_id,
+            packId: packId || null,
+            addedTokens: tokensToCredit || 0,
+            plan: planId || null,
+            amount: fetchedPayment?.amount
+              ? Math.round(fetchedPayment.amount / 100)
+              : planId === 'AGENCY'
+              ? 2499
+              : planId === 'FREELANCER'
+              ? 999
+              : typeof matchedPackPrice === 'number'
+              ? matchedPackPrice
+              : typeof body.amount === 'number'
+              ? body.amount
+              : 0,
+            currency: 'INR',
+            status: 'SUCCESS',
+          },
+        },
+      })
+
+      return { alreadyProcessed: false }
+    })
+
+    if (txOutcome.alreadyProcessed) {
+      return NextResponse.json(
+        { success: true, message: 'Payment already verified and credited' },
+        { status: 200 }
+      )
     }
 
-    // 5. Record in Audit Log for permanent verification and replay prevention
-    await db.auditLog.create({
-      data: {
-        userId: authUser.uid,
-        adminId: authUser.uid,
-        action: 'PAYMENT_CREDITED',
-        targetType: 'RAZORPAY_PAYMENT',
-        targetId: razorpay_payment_id,
-        details: {
-          orderId: razorpay_order_id,
-          paymentId: razorpay_payment_id,
-          packId: packId || null,
-          addedTokens: tokensToCredit || 0,
-          plan: planId || null,
-          amount: fetchedPayment?.amount
-            ? Math.round(fetchedPayment.amount / 100)
-            : planId === 'AGENCY'
-            ? 2499
-            : planId === 'FREELANCER'
-            ? 999
-            : typeof matchedPackPrice === 'number'
-            ? matchedPackPrice
-            : typeof body.amount === 'number'
-            ? body.amount
-            : 0,
-          currency: 'INR',
-          status: 'SUCCESS',
-        },
-      },
-    }).catch((err) => console.warn('[Payment Verify] Audit log creation failed:', err))
+    if (pendingEmail) {
+      (pendingEmail as () => void)()
+    }
 
     // 6. Optional: notify remote backend in background for sync if configured
     if (API_URL) {
