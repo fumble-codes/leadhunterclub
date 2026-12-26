@@ -1426,10 +1426,10 @@ export default function AdminTokensPage() {
                     const hoursLeft = (totalRemainingUsd / DAILY_BURN_USD) * 24
                     const timeLeftLabel =
                       hoursLeft < 1
-                        ? '<1h left'
+                        ? '<1h'
                         : hoursLeft < 24
-                          ? `~${Math.round(hoursLeft)}h left`
-                          : `~${(hoursLeft / 24).toFixed(1)}d left`
+                          ? `~${Math.round(hoursLeft)}h`
+                          : `~${(hoursLeft / 24).toFixed(1)}d`
 
                     return (
                       <div className="flex items-center gap-1.5 text-[11px] flex-wrap">
@@ -1437,21 +1437,18 @@ export default function AdminTokensPage() {
                           {activeCount} Active
                         </span>
                         {hasUsageData && (
-                          <>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold font-mono">
-                              ${totalRemainingUsd.toFixed(2)} Left
-                            </span>
-                            <span
-                              title={`Estimated at ~$${DAILY_BURN_USD.toFixed(2)}/day average burn`}
-                              className={`px-2 py-0.5 rounded-full font-semibold ${
-                                hoursLeft < 24
-                                  ? 'bg-red-500/15 border border-red-500/30 text-red-300'
-                                  : 'bg-sky-500/15 border border-sky-500/30 text-sky-300'
-                              }`}
-                            >
-                              {timeLeftLabel}
-                            </span>
-                          </>
+                          <span
+                            title={`Estimated at ~$${DAILY_BURN_USD.toFixed(2)}/day average burn`}
+                            className={`px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1 ${
+                              hoursLeft < 24
+                                ? 'bg-red-500/15 border border-red-500/30 text-red-300'
+                                : 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
+                            }`}
+                          >
+                            <span>Runtime Left:</span>
+                            <span className="font-mono">${totalRemainingUsd.toFixed(2)}</span>
+                            <span className="opacity-80">({timeLeftLabel})</span>
+                          </span>
                         )}
                         {exhaustedCount > 0 && (
                           <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold flex items-center gap-1">
