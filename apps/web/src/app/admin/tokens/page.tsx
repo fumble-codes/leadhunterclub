@@ -1423,7 +1423,9 @@ export default function AdminTokensPage() {
                       return sum + Number(rem)
                     }, 0)
                     const DAILY_BURN_USD = 16.3
+                    const MAX_CYCLE_USD = 1.48
                     const hoursLeft = (totalRemainingUsd / DAILY_BURN_USD) * 24
+                    const minCyclesLeft = Math.floor(totalRemainingUsd / MAX_CYCLE_USD)
                     const timeLeftLabel =
                       hoursLeft < 1
                         ? '<1h'
@@ -1438,7 +1440,7 @@ export default function AdminTokensPage() {
                         </span>
                         {hasUsageData && (
                           <span
-                            title={`Estimated at ~$${DAILY_BURN_USD.toFixed(2)}/day average burn`}
+                            title={`Estimated at ~$${DAILY_BURN_USD.toFixed(2)}/day avg burn · minimum cycles at $${MAX_CYCLE_USD.toFixed(2)}/cycle peak cost`}
                             className={`px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1 ${
                               hoursLeft < 24
                                 ? 'bg-red-500/15 border border-red-500/30 text-red-300'
@@ -1447,7 +1449,7 @@ export default function AdminTokensPage() {
                           >
                             <span>Runtime Left:</span>
                             <span className="font-mono">${totalRemainingUsd.toFixed(2)}</span>
-                            <span className="opacity-80">({timeLeftLabel})</span>
+                            <span className="opacity-80">({timeLeftLabel} · {minCyclesLeft}+ cycles)</span>
                           </span>
                         )}
                         {exhaustedCount > 0 && (
