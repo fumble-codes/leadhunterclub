@@ -1412,15 +1412,47 @@ export default function AdminTokensPage() {
                   {(() => {
                     const isKeyInvalid = (k: any) => Boolean(k.error_message) && !k.error_message?.toLowerCase().includes('spend exhausted')
                     const isKeyExhausted = (k: any) => !isKeyInvalid(k) && (Boolean(k.is_exhausted) || Boolean(k.error_message?.toLowerCase().includes('spend exhausted')) || !k.is_active)
-                    const activeCount = tokens.filter(k => !isKeyInvalid(k) && !isKeyExhausted(k) && k.is_active).length
+                    const activeKeys = tokens.filter(k => !isKeyInvalid(k) && !isKeyExhausted(k) && k.is_active)
+                    const activeCount = activeKeys.length
                     const exhaustedCount = tokens.filter(isKeyExhausted).length
                     const invalidCount = tokens.filter(isKeyInvalid).length
+                    const hasUsageData = activeKeys.some(k => k.platform_usage && typeof k.platform_usage.used === 'number')
+                    const totalRemainingUsd = activeKeys.reduce((sum, k) => {
+                      if (!k.platform_usage || typeof k.platform_usage.used !== 'number') return sum
+                      const rem = k.platform_usage.remaining ?? Math.max(0, (k.platform_usage.limit ?? 5) - k.platform_usage.used)
+                      return sum + Number(rem)
+                    }, 0)
+                    const DAILY_BURN_USD = 16.3
+                    const hoursLeft = (totalRemainingUsd / DAILY_BURN_USD) * 24
+                    const timeLeftLabel =
+                      hoursLeft < 1
+                        ? '<1h left'
+                        : hoursLeft < 24
+                          ? `~${Math.round(hoursLeft)}h left`
+                          : `~${(hoursLeft / 24).toFixed(1)}d left`
 
                     return (
                       <div className="flex items-center gap-1.5 text-[11px] flex-wrap">
                         <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-medium">
                           {activeCount} Active
                         </span>
+                        {hasUsageData && (
+                          <>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold font-mono">
+                              ${totalRemainingUsd.toFixed(2)} Left
+                            </span>
+                            <span
+                              title={`Estimated at ~$${DAILY_BURN_USD.toFixed(2)}/day average burn`}
+                              className={`px-2 py-0.5 rounded-full font-semibold ${
+                                hoursLeft < 24
+                                  ? 'bg-red-500/15 border border-red-500/30 text-red-300'
+                                  : 'bg-sky-500/15 border border-sky-500/30 text-sky-300'
+                              }`}
+                            >
+                              {timeLeftLabel}
+                            </span>
+                          </>
+                        )}
                         {exhaustedCount > 0 && (
                           <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold flex items-center gap-1">
                             <ExclamationTriangleIcon className="w-3 h-3" />
