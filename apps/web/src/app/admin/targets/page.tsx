@@ -21,6 +21,14 @@ interface Target {
   last_scraped_at?: string | null
   last_comments_found?: number
   monthly_comments_found?: number
+  pacing?: {
+    tier?: 'hot' | 'warm' | 'cold' | 'sleep'
+    interval_label?: string
+    empty_streak?: number
+    next_run_at?: string | null
+    last_run_at?: string | null
+    last_saved?: number
+  }
 }
 
 export default function AdminTargetsPage() {
@@ -211,10 +219,33 @@ export default function AdminTargetsPage() {
                         {t.url.replace(/^https?:\/\//, '').substring(0, 40)}{t.url.length > 40 ? '...' : ''} <ArrowTopRightOnSquareIcon className="w-3 h-3" />
                       </a>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${
                         t.is_active ? 'bg-green-500/10 text-green-400' : 'bg-gray-500/10 text-gray-400'
                       }`}>{t.is_active ? 'Active' : 'Paused'}</span>
+                      {t.is_active && t.pacing && (() => {
+                        const tier = t.pacing.tier || 'hot'
+                        const label = tier === 'hot' ? 'Hot' : tier === 'warm' ? 'Warm' : tier === 'cold' ? 'Cold' : 'Sleep'
+                        const cls =
+                          tier === 'hot'
+                            ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                            : tier === 'warm'
+                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/25'
+                              : tier === 'cold'
+                                ? 'bg-sky-500/10 text-sky-300 border-sky-500/25'
+                                : 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30'
+                        const nextText = t.pacing.next_run_at
+                          ? `Next: ${new Date(t.pacing.next_run_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`
+                          : 'Due now'
+                        return (
+                          <span
+                            title={`Smart Target Pacing · Empty streak: ${t.pacing.empty_streak ?? 0} · ${nextText}`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${cls}`}
+                          >
+                            {label} · {t.pacing.interval_label || '30m'}
+                          </span>
+                        )
+                      })()}
                     </div>
                   </div>
                   {t.notes && <p className="text-xs text-text-secondary mb-3">{t.notes}</p>}

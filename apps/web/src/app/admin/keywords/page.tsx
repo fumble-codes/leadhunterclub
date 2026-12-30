@@ -16,6 +16,14 @@ interface Keyword {
   text: string
   platforms: string[]
   is_active: boolean
+  pacing?: {
+    tier?: 'hot' | 'warm' | 'cold' | 'sleep'
+    interval_label?: string
+    empty_streak?: number
+    next_run_at?: string | null
+    last_run_at?: string | null
+    last_saved?: number
+  }
 }
 
 const PLATFORMS = ['linkedin', 'twitter', 'reddit', 'threads']
@@ -451,19 +459,44 @@ export default function AdminKeywordsPage() {
                     )}
                   </td>
                   <td className="px-4 py-4">
-                    <button
-                      onClick={() => toggleKeywordActive(k)}
-                      disabled={togglingId === (k._id || k.id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[40px] sm:min-h-0 rounded-full text-[11px] font-medium transition-all ${
-                        k.is_active
-                          ? 'bg-green-500/10 text-green-400 border border-green-500/20 hover:bg-green-500/20'
-                          : 'bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20'
-                      } disabled:opacity-50`}
-                      title={k.is_active ? 'Click to pause automation for this keyword' : 'Click to enable automation for this keyword'}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${k.is_active ? 'bg-green-400 animate-pulse' : 'bg-amber-400'}`} />
-                      <span>{k.is_active ? 'Auto: ON' : 'Auto: PAUSED'}</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        onClick={() => toggleKeywordActive(k)}
+                        disabled={togglingId === (k._id || k.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-[40px] sm:min-h-0 rounded-full text-[11px] font-medium transition-all ${
+                          k.is_active
+                            ? 'bg-green-500/10 text-green-400 border border-green-500/20 hover:bg-green-500/20'
+                            : 'bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20'
+                        } disabled:opacity-50`}
+                        title={k.is_active ? 'Click to pause automation for this keyword' : 'Click to enable automation for this keyword'}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${k.is_active ? 'bg-green-400 animate-pulse' : 'bg-amber-400'}`} />
+                        <span>{k.is_active ? 'Auto: ON' : 'Auto: PAUSED'}</span>
+                      </button>
+                      {k.is_active && k.pacing && (() => {
+                        const tier = k.pacing.tier || 'hot'
+                        const label = tier === 'hot' ? 'Hot' : tier === 'warm' ? 'Warm' : tier === 'cold' ? 'Cold' : 'Sleep'
+                        const cls =
+                          tier === 'hot'
+                            ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                            : tier === 'warm'
+                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/25'
+                              : tier === 'cold'
+                                ? 'bg-sky-500/10 text-sky-300 border-sky-500/25'
+                                : 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30'
+                        const nextText = k.pacing.next_run_at
+                          ? `Next: ${new Date(k.pacing.next_run_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`
+                          : 'Due now'
+                        return (
+                          <span
+                            title={`Smart Target Pacing · Empty streak: ${k.pacing.empty_streak ?? 0} · ${nextText}`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${cls}`}
+                          >
+                            {label} · {k.pacing.interval_label || '30m'}
+                          </span>
+                        )
+                      })()}
+                    </div>
                   </td>
                   <td className="px-4 py-4 text-right">
                     <div className="flex items-center justify-end gap-1.5">
